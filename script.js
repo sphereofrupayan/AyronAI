@@ -24,9 +24,6 @@ const toolsGrid = document.querySelector("#toolsGrid");
 const moduleSearchInput = document.querySelector("#moduleSearchInput");
 const moduleCount = document.querySelector("#moduleCount");
 const modulesEmpty = document.querySelector("#modulesEmpty");
-const composerAddBtn = document.querySelector("#composerAddBtn");
-const composerToolsMenu = document.querySelector("#composerToolsMenu");
-const thinkMenuOption = document.querySelector("#thinkMenuOption");
 
 const composerAddBtn = document.querySelector("#composerAddBtn");
 const composerToolsMenu = document.querySelector("#composerToolsMenu");
@@ -1555,19 +1552,6 @@ function toggleThinkMode() {
     document.querySelector("#thinkBtn").setAttribute("aria-pressed", String(enabled));
     thinkMenuOption.setAttribute("aria-checked", String(enabled));
     showToast(enabled ? "Deep structured reasoning enabled." : "Standard response speed restored.");
-}
-
-function closeComposerTools(restoreFocus = false) {
-    composerToolsMenu.hidden = true;
-    composerAddBtn.setAttribute("aria-expanded", "false");
-    if (restoreFocus) composerAddBtn.focus();
-}
-
-function toggleThinkMode() {
-    const enabled = document.querySelector("#thinkBtn").getAttribute("aria-pressed") !== "true";
-    document.querySelector("#thinkBtn").setAttribute("aria-pressed", String(enabled));
-    thinkMenuOption.setAttribute("aria-checked", String(enabled));
-    showToast(enabled ? "Thoughtful response mode enabled." : "Thoughtful response mode disabled.");
 }
 
 function filterModules() {
