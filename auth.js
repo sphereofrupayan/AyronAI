@@ -2,7 +2,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/fireba
 import {
     GoogleAuthProvider,
     getAuth,
+    linkWithPopup,
     onAuthStateChanged,
+    reauthenticateWithPopup,
     signInWithCustomToken,
     signInWithPopup,
     signOut
@@ -310,9 +312,51 @@ window.rushoAuth = Object.freeze({
     getUserId() {
         return auth?.currentUser?.uid || null;
     },
+    getUserEmail() {
+        return auth?.currentUser?.email || null;
+    },
     async getIdToken() {
         if (!auth?.currentUser) throw new Error("Please sign in to continue.");
         return auth.currentUser.getIdToken();
+    },
+    async connectGoogleCalendarPopup() {
+        if (!auth) throw new Error("Authentication is still initializing.");
+        const provider = new GoogleAuthProvider();
+        provider.addScope("https://www.googleapis.com/auth/calendar.events");
+        provider.addScope("https://www.googleapis.com/auth/calendar.readonly");
+        provider.setCustomParameters({ prompt: "consent" });
+
+        let result;
+        const currentUser = auth.currentUser;
+        if (currentUser) {
+            const hasGoogle = currentUser.providerData.some(p => p.providerId === "google.com");
+            try {
+                result = hasGoogle
+                    ? await reauthenticateWithPopup(currentUser, provider)
+                    : await linkWithPopup(currentUser, provider);
+            } catch (err) {
+                if (
+                    err?.code === "auth/credential-already-in-use" ||
+                    err?.code === "auth/provider-already-linked" ||
+                    err?.code === "auth/user-mismatch"
+                ) {
+                    result = await signInWithPopup(auth, provider);
+                } else {
+                    throw err;
+                }
+            }
+        } else {
+            result = await signInWithPopup(auth, provider);
+        }
+
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        if (!credential?.accessToken) {
+            throw new Error("Google did not return a Calendar OAuth access token. Allow calendar permissions in the popup.");
+        }
+        return {
+            accessToken: credential.accessToken,
+            email: result.user?.email || currentUser?.email || null
+        };
     }
 });
 

@@ -4,10 +4,16 @@ Ayron is a Flask-powered AI assistant with Google and email-code sign-in, chat h
 
 ## Features
 
+- **AI-Powered Smart Timetable Scheduler (Gemini API + Google OAuth + Google Calendar API)**:
+  - Understands natural-language scheduling prompts, priorities, deadlines, focus preferences, and daily/weekly availability using free-tier Gemini models (`gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.5-flash-lite`) via the official `google-genai` SDK
+  - Integrates Google OAuth 2.0 (zero-config Firebase Google Sign-In Calendar popup + optional server-side OAuth 2.0 PKCE refresh tokens) and Google Calendar API v3
+  - Checks existing Google Calendar events, guarantees conflict-free daily/weekly timetables, batch-schedules tasks to Google Calendar, tracks completion, and automatically reschedules unfinished/overdue tasks
 - Google sign-in and one-time email verification codes
 - Firebase Authentication and Firestore user profiles
 - AI assistant and utility APIs powered by Groq
-- Weather, cricket, and PDF tools
+- Tavily web search and OpenAI-assisted sourced research
+- Cloudflare Workers AI image generation and an interactive sketch canvas
+- Weather, cricket, holiday/special-date, and PDF tools
 
 ## Requirements
 
@@ -30,6 +36,14 @@ Ayron is a Flask-powered AI assistant with Google and email-code sign-in, chat h
 
 3. Open `http://127.0.0.1:5000`.
 
+### Smart Scheduler Free-Tier Setup (Gemini API + Google Calendar)
+
+1. **Gemini API (Free Tier)**: Create a free API key at https://aistudio.google.com/api-keys and add `GEMINI_API_KEY=...` to `.env` (or paste it directly inside **Smart Scheduler → Gemini API Setup** in the UI). Defaults to `gemini-4-hydrogen` with automatic free-tier fallback to `gemini-3.8-flash` and `gemini-3.5-flash-lite`.
+2. **Google Calendar API & OAuth (Free Tier)**:
+   - In Google Cloud Console (for your Firebase project `ayron-7535f`), enable the **Google Calendar API** (APIs & Services → Library → Google Calendar API).
+   - **Zero-config OAuth**: Click **Connect Google Calendar** in Smart Scheduler to authorize via Firebase Google Sign-In popup (`calendar.events` & `calendar.readonly` scopes).
+   - **Optional offline refresh tokens**: Add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI=http://127.0.0.1:5000/api/calendar/oauth/callback` to `.env` for persistent server-side OAuth 2.0 PKCE sessions.
+
 For local Firebase Admin access, either set `GOOGLE_APPLICATION_CREDENTIALS` to a service-account JSON file outside the repository or provide `FIREBASE_SERVICE_ACCOUNT_JSON` through a secure environment variable.
 
 ## Deploy to Vercel
@@ -50,7 +64,8 @@ Set these variables for both Preview and Production deployments:
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, and `SMTP_PASSWORD`
 - `GROQ_API_KEY`
 
-Set optional module keys such as `OPENWEATHER_API_KEY` and `CRICKET_API_KEY` if those modules are needed.
+Set optional module keys such as `OPENWEATHER_API_KEY` and `CRICKET_API_KEY` if those modules are needed. The composer tools require server-side `TAVILY_API_KEY` for web search, `TAVILY_API_KEY` plus `OPENAI_API_KEY` for deep research, and `CLOUDFLARE_ACCOUNT_ID` plus `CLOUDFLARE_API_TOKEN` for image generation. `OPENAI_MODEL` and `CLOUDFLARE_IMAGE_MODEL` can optionally override their defaults. Set these in the hosting provider's environment settings as well as local `.env`; never place API keys in frontend code or commit them.
+To show the next holiday above the chat welcome screen, set `CALENDARIFIC_API_KEY` and optionally `CALENDARIFIC_COUNTRY` (two-letter country code, default `IN`) in the server environment. Do not put the Calendarific key in frontend code or commit it.
 
 Firebase must authorize the deployed site's domain for Google sign-in. Deploy `firestore.rules` to the same Firebase project.
 

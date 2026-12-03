@@ -6,6 +6,7 @@ __pycache__/
 *.pyc
 *firebase-adminsdk*.json
 *service-account*.json
+.calendar_tokens.local.json
 backgroundfull.mp4
 *.gif
 *.mp4

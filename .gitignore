@@ -10,3 +10,7 @@ backgroundfull.mp4
 *.mp4
 logos/
 logos/
+.vercel
+.env*
+!.env.example
+.calendar_tokens.local.json
