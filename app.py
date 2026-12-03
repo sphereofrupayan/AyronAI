@@ -9,10 +9,10 @@ import secrets
 import smtplib
 import ssl
 
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, redirect, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
 from groq import Groq
-from dotenv import load_dotenv
+from dotenv import load_dotenv, set_key
 from pypdf import PdfReader
 from google.api_core.exceptions import GoogleAPICallError
 from google.auth.exceptions import GoogleAuthError
@@ -28,13 +28,37 @@ from firebase_admin import credentials
 from firebase_admin import exceptions as firebase_exceptions
 from firebase_admin import firestore
 
+from smart_scheduler import (
+    DEFAULT_GEMINI_MODELS,
+    build_google_oauth_authorize_url,
+    build_tz,
+    clear_user_calendar_tokens,
+    delete_google_calendar_event,
+    exchange_oauth_code_for_tokens,
+    fetch_google_calendar_events,
+    generate_optimized_timetable,
+    get_google_redirect_uri,
+    load_user_calendar_tokens,
+    parse_iso_to_tz,
+    parse_tasks_from_prompt,
+    resolve_gemini_api_key,
+    resolve_valid_google_access_token,
+    run_home_build_agent,
+    save_user_calendar_tokens,
+    server_google_oauth_configured,
+    sync_blocks_to_google_calendar,
+    sync_rich_events_to_google_calendar,
+    update_google_calendar_task_completion,
+    verify_oauth_state_token,
+)
+
 
 env_path = Path(__file__).parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
 app = Flask(__name__, static_folder=None)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
-app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 logger = logging.getLogger(__name__)
 
 CRICKET_API_KEY = os.getenv("CRICKET_API_KEY")
@@ -84,7 +108,7 @@ def add_security_headers(response):
         "https://www.google.com https://www.recaptcha.net; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com data:; "
-        "img-src 'self' data: https://*.googleusercontent.com https://images.unsplash.com; "
+        "img-src 'self' data: blob: https://*.googleusercontent.com https://images.unsplash.com; "
         "connect-src 'self' https://identitytoolkit.googleapis.com "
         "https://securetoken.googleapis.com https://firestore.googleapis.com "
         "https://firebaseinstallations.googleapis.com https://www.googleapis.com; "
@@ -724,6 +748,7 @@ def verify_email_otp():
 @app.get("/style.css")
 @app.get("/script.js")
 @app.get("/auth.js")
+@app.get("/smart_scheduler_ui.js")
 @app.get("/R.png")
 @app.get("/mic.svg")
 def public_asset():
@@ -1144,6 +1169,814 @@ def grammar_check():
         return jsonify({"error": "Grammar check failed"}), 500
 
     return jsonify({"reply": reply})
+
+
+@app.post("/api/scheduled-task/run")
+@require_firebase_user
+@require_groq_api_key
+def run_scheduled_task():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid scheduled task payload."}), 400
+
+    title = str(data.get("title") or "Scheduled Routine").strip()[:120]
+    prompt = str(data.get("prompt") or "").strip()[:4000]
+    mode = str(data.get("mode") or "assistant").strip().lower()
+    cadence_label = str(data.get("cadenceLabel") or "Scheduled run").strip()[:120]
+
+    if not prompt:
+        return jsonify({"error": "Provide task instructions before running."}), 400
+
+    used_web = False
+    web_context = ""
+    if mode == "web" and os.getenv("TAVILY_API_KEY"):
+        try:
+            results = search_web(prompt[:400], search_depth="fast", max_results=5)
+            if results:
+                used_web = True
+                web_context = "\n\n".join(
+                    f"- {item['title']} ({item['url']}): {item['content'][:600]}"
+                    for item in results
+                )
+        except Exception:
+            logger.warning("Scheduled task web lookup fell back to model knowledge.")
+
+    now_ist = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime(
+        "%a, %b %d, %Y · %I:%M %p IST"
+    )
+    system_prompt = (
+        "You are Ayron Autonomous Routine Engine executing a scheduled user workflow. "
+        "Deliver a crisp, structured, immediately useful briefing in Markdown with clear "
+        "headings and actionable bullet points. Avoid filler greetings."
+    )
+    if mode == "think":
+        system_prompt += (
+            " Reason thoroughly through priorities, structure, and next steps, "
+            "and present a high-clarity analytical output without exposing private chain-of-thought."
+        )
+    elif used_web:
+        system_prompt += (
+            " Ground your briefing in the live web sources provided below and cite "
+            "key items with markdown links."
+        )
+
+    user_payload = (
+        f"Routine Title: {title}\n"
+        f"Schedule Cadence: {cadence_label}\n"
+        f"Execution Timestamp: {now_ist}\n\n"
+        f"Task Specification:\n{prompt}"
+    )
+    if web_context:
+        user_payload += f"\n\nLive Web Sources:\n{web_context}"
+
+    try:
+        reply = ask_groq(system_prompt, user_payload)
+    except Exception:
+        logger.exception("Scheduled task execution failed.")
+        return jsonify({"error": "Scheduled routine execution failed. Please try again."}), 500
+
+    return jsonify({
+        "reply": reply,
+        "executedAt": datetime.now(timezone.utc).isoformat(),
+        "usedWebSearch": used_web,
+    })
+
+
+# ============================================================================
+# AI-POWERED SMART SCHEDULER (GEMINI API + GOOGLE OAUTH + GOOGLE CALENDAR API)
+# ============================================================================
+
+def _current_uid() -> str:
+    claims = getattr(request, "firebase_user", None) or {}
+    return str(claims.get("uid") or "")
+
+
+def _resolve_request_gemini_key() -> str | None:
+    header_key = request.headers.get("X-Gemini-Api-Key", "").strip()
+    return resolve_gemini_api_key(header_key or None)
+
+
+def _resolve_request_calendar_token() -> str | None:
+    header_token = request.headers.get("X-Google-Access-Token", "").strip()
+    return resolve_valid_google_access_token(
+        _current_uid(),
+        header_access_token=header_token or None,
+        firestore_getter=get_firestore_client,
+    )
+
+
+@app.get("/api/smart-scheduler/config")
+@require_firebase_user
+def smart_scheduler_config():
+    uid = _current_uid()
+    stored_cal = load_user_calendar_tokens(uid, firestore_getter=get_firestore_client) or {}
+    valid_token = _resolve_request_calendar_token()
+    host_only = request.host.split(":", 1)[0].lower()
+    is_local = (
+        request.remote_addr in ("127.0.0.1", "::1")
+        and host_only in ("127.0.0.1", "localhost")
+    )
+    return jsonify({
+        "geminiConfigured": bool(resolve_gemini_api_key()),
+        "geminiDefaultModel": (os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODELS[0]).strip(),
+        "availableFreeModels": DEFAULT_GEMINI_MODELS,
+        "serverGoogleOAuthConfigured": server_google_oauth_configured(),
+        "googleRedirectUri": get_google_redirect_uri(request.url_root),
+        "calendarConnected": bool(valid_token),
+        "calendarEmail": stored_cal.get("calendar_email"),
+        "hasRefreshToken": bool(stored_cal.get("refresh_token")),
+        "canSaveLocalEnvKey": is_local,
+    })
+
+
+@app.post("/api/smart-scheduler/save-local-key")
+@require_firebase_user
+def smart_scheduler_save_local_key():
+    host_only = request.host.split(":", 1)[0].lower()
+    if request.remote_addr not in ("127.0.0.1", "::1") or host_only not in ("127.0.0.1", "localhost"):
+        return jsonify({
+            "error": "Saving keys to .env is only allowed on localhost. Set GEMINI_API_KEY in your host's environment variables."
+        }), 403
+
+    data = request.get_json(silent=True) or {}
+    api_key = str(data.get("apiKey") or "").strip()
+    if not api_key or len(api_key) < 20 or len(api_key) > 160 or any(ch.isspace() for ch in api_key):
+        return jsonify({"error": "Enter a valid Google AI Studio Gemini API key."}), 400
+
+    os.environ["GEMINI_API_KEY"] = api_key
+    try:
+        set_key(str(env_path), "GEMINI_API_KEY", api_key)
+    except OSError:
+        logger.warning("Could not persist GEMINI_API_KEY to .env; active in current process.")
+
+    return jsonify({"saved": True, "geminiConfigured": True})
+
+
+@app.post("/api/calendar/oauth/start")
+@require_firebase_user
+def google_calendar_oauth_start():
+    uid = _current_uid()
+    if server_google_oauth_configured():
+        redirect_uri = get_google_redirect_uri(request.url_root)
+        auth_url = build_google_oauth_authorize_url(uid, redirect_uri)
+        return jsonify({
+            "mode": "server_oauth",
+            "authUrl": auth_url,
+            "redirectUri": redirect_uri,
+        })
+    return jsonify({
+        "mode": "firebase_popup",
+        "message": "Using Firebase Google Sign-In OAuth popup for Google Calendar access.",
+    })
+
+
+@app.get("/api/calendar/oauth/callback")
+def google_calendar_oauth_callback():
+    oauth_error = request.args.get("error")
+    if oauth_error:
+        return redirect("/?gcal=denied")
+
+    code = request.args.get("code", "").strip()
+    state = request.args.get("state", "").strip()
+    if not code or not state:
+        return redirect("/?gcal=invalid")
+
+    try:
+        state_data = verify_oauth_state_token(state)
+        uid = str(state_data.get("uid") or "")
+        code_verifier = str(state_data.get("cv") or "")
+        if not uid or not code_verifier:
+            raise ValueError("Missing OAuth state claims.")
+
+        redirect_uri = get_google_redirect_uri(request.url_root)
+        token_data = exchange_oauth_code_for_tokens(code, code_verifier, redirect_uri)
+        save_user_calendar_tokens(uid, token_data, firestore_getter=get_firestore_client)
+        return redirect("/?gcal=connected")
+    except (requests.RequestException, ValueError, KeyError):
+        logger.exception("Google Calendar OAuth callback failed.")
+        return redirect("/?gcal=error")
+
+
+@app.post("/api/calendar/token-sync")
+@require_firebase_user
+def google_calendar_token_sync():
+    data = request.get_json(silent=True) or {}
+    access_token = str(data.get("accessToken") or "").strip()
+    calendar_email = str(data.get("email") or "").strip() or None
+    expires_in = int(data.get("expiresIn") or 3400)
+    if not access_token:
+        return jsonify({"error": "Missing Google OAuth access token."}), 400
+
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    save_user_calendar_tokens(
+        _current_uid(),
+        {
+            "access_token": access_token,
+            "expires_at": now_ts + max(300, min(3600, expires_in)),
+            "calendar_email": calendar_email,
+        },
+        firestore_getter=get_firestore_client,
+    )
+    return jsonify({"connected": True, "calendarEmail": calendar_email})
+
+
+@app.post("/api/calendar/disconnect")
+@require_firebase_user
+def google_calendar_disconnect():
+    clear_user_calendar_tokens(_current_uid(), firestore_getter=get_firestore_client)
+    return jsonify({"connected": False})
+
+
+@app.get("/api/calendar/events")
+@require_firebase_user
+def google_calendar_list_events():
+    access_token = _resolve_request_calendar_token()
+    if not access_token:
+        return jsonify({
+            "error": "Google Calendar is not connected. Click 'Connect Google Calendar' first.",
+            "needsAuth": True,
+        }), 401
+
+    tz_name = request.args.get("tz", "UTC").strip() or "UTC"
+    now_utc = datetime.now(timezone.utc)
+    start_iso = request.args.get("start") or (now_utc - timedelta(hours=12)).isoformat()
+    end_iso = request.args.get("end") or (now_utc + timedelta(days=8)).isoformat()
+
+    try:
+        events, calendar_meta = fetch_google_calendar_events(
+            access_token=access_token,
+            time_min_iso=start_iso,
+            time_max_iso=end_iso,
+            timezone_name=tz_name,
+        )
+    except PermissionError as exc:
+        return jsonify({"error": str(exc), "needsAuth": True}), 401
+    except requests.RequestException:
+        logger.exception("Failed fetching Google Calendar events.")
+        return jsonify({"error": "Could not load Google Calendar events right now."}), 502
+
+    return jsonify({"events": events, "calendar": calendar_meta})
+
+
+@app.post("/api/smart-scheduler/parse")
+@require_firebase_user
+def smart_scheduler_parse():
+    api_key = _resolve_request_gemini_key()
+    if not api_key:
+        return jsonify({
+            "error": "Gemini API key is required. Paste your free Google AI Studio key in Smart Scheduler settings or set GEMINI_API_KEY in .env.",
+            "needsGeminiKey": True,
+        }), 503
+
+    data = request.get_json(silent=True) or {}
+    prompt_text = str(data.get("prompt") or "").strip()
+    if not prompt_text or len(prompt_text) > 5000:
+        return jsonify({"error": "Describe your tasks, priorities, or deadlines (up to 5,000 characters)."}), 400
+
+    utc_offset = int(data.get("utcOffsetMinutes") if data.get("utcOffsetMinutes") is not None else 330)
+    tz_name = str(data.get("timezone") or "Asia/Kolkata")
+    model = str(data.get("model") or "").strip() or None
+
+    try:
+        result = parse_tasks_from_prompt(
+            api_key=api_key,
+            prompt_text=prompt_text,
+            utc_offset_minutes=utc_offset,
+            timezone_name=tz_name,
+            preferred_model=model,
+        )
+        return jsonify(result)
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 502
+    except Exception:
+        logger.exception("Smart scheduler prompt parsing failed.")
+        return jsonify({"error": "Gemini could not parse that prompt right now. Please try again."}), 500
+
+
+@app.post("/api/smart-scheduler/optimize")
+@require_firebase_user
+def smart_scheduler_optimize():
+    api_key = _resolve_request_gemini_key()
+    if not api_key:
+        return jsonify({
+            "error": "Gemini API key is required. Paste your free Google AI Studio key in Smart Scheduler settings or set GEMINI_API_KEY in .env.",
+            "needsGeminiKey": True,
+        }), 503
+
+    data = request.get_json(silent=True) or {}
+    prompt_text = str(data.get("prompt") or "").strip()[:5000]
+    tasks_input = data.get("tasks") if isinstance(data.get("tasks"), list) else []
+    preferences = data.get("preferences") if isinstance(data.get("preferences"), dict) else {}
+    utc_offset = int(data.get("utcOffsetMinutes") if data.get("utcOffsetMinutes") is not None else 330)
+    tz_name = str(data.get("timezone") or "Asia/Kolkata")
+    model = str(data.get("model") or "").strip() or None
+    auto_sync = bool(data.get("autoSyncCalendar", False))
+
+    if not prompt_text and not [t for t in tasks_input if not t.get("completed")]:
+        return jsonify({
+            "error": "Enter a scheduling prompt or add at least one pending task to optimize."
+        }), 400
+
+    tz = build_tz(utc_offset)
+    now_dt = datetime.now(tz)
+    horizon = str(preferences.get("horizon") or "weekly").lower()
+    horizon_days = 1 if horizon == "daily" else int(preferences.get("horizonDays") or 7)
+    start_date_raw = str(preferences.get("startDate") or "").strip()
+    try:
+        start_d = datetime.fromisoformat(start_date_raw[:10]).date() if start_date_raw else now_dt.date()
+    except ValueError:
+        start_d = now_dt.date()
+    if start_d < now_dt.date():
+        start_d = now_dt.date()
+
+    range_start = datetime(start_d.year, start_d.month, start_d.day, 0, 0, tzinfo=tz)
+    range_end = range_start + timedelta(days=max(1, min(14, horizon_days)) + 1)
+
+    # Fetch live Google Calendar events to guarantee zero conflicts
+    existing_events = data.get("existingEvents") if isinstance(data.get("existingEvents"), list) else []
+    calendar_checked = False
+    calendar_warning = None
+    access_token = _resolve_request_calendar_token()
+    if access_token:
+        try:
+            existing_events, _ = fetch_google_calendar_events(
+                access_token=access_token,
+                time_min_iso=range_start.isoformat(),
+                time_max_iso=range_end.isoformat(),
+                timezone_name=tz_name,
+            )
+            calendar_checked = True
+        except PermissionError as exc:
+            calendar_warning = str(exc)
+        except requests.RequestException:
+            calendar_warning = "Could not refresh live Google Calendar events; used cached availability."
+
+    try:
+        plan = generate_optimized_timetable(
+            api_key=api_key,
+            prompt_text=prompt_text,
+            tasks_input=tasks_input,
+            existing_events=existing_events,
+            preferences=preferences,
+            utc_offset_minutes=utc_offset,
+            timezone_name=tz_name,
+            preferred_model=model,
+            is_reschedule=False,
+        )
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 502
+    except Exception:
+        logger.exception("Smart scheduler optimization failed.")
+        return jsonify({"error": "Could not generate optimized timetable right now. Please try again."}), 500
+
+    synced_summary = None
+    if auto_sync and access_token and plan.get("scheduledBlocks"):
+        try:
+            sync_result = sync_blocks_to_google_calendar(
+                access_token=access_token,
+                blocks=plan["scheduledBlocks"],
+                timezone_name=tz_name,
+            )
+            plan["scheduledBlocks"] = sync_result["syncedBlocks"] or plan["scheduledBlocks"]
+            synced_summary = {
+                "syncedCount": len(sync_result["syncedBlocks"]),
+                "errors": sync_result["errors"],
+            }
+        except PermissionError as exc:
+            calendar_warning = str(exc)
+
+    if calendar_warning:
+        plan.setdefault("warnings", []).append(calendar_warning)
+
+    plan["existingEvents"] = existing_events
+    plan["calendarChecked"] = calendar_checked
+    plan["calendarSync"] = synced_summary
+    return jsonify(plan)
+
+
+@app.post("/api/calendar/sync-schedule")
+@require_firebase_user
+def google_calendar_sync_schedule():
+    access_token = _resolve_request_calendar_token()
+    if not access_token:
+        return jsonify({
+            "error": "Connect Google Calendar before syncing your timetable.",
+            "needsAuth": True,
+        }), 401
+
+    data = request.get_json(silent=True) or {}
+    blocks = data.get("blocks") if isinstance(data.get("blocks"), list) else []
+    tz_name = str(data.get("timezone") or "UTC")
+    utc_offset = int(data.get("utcOffsetMinutes") if data.get("utcOffsetMinutes") is not None else 330)
+    if not blocks:
+        return jsonify({"error": "No scheduled timetable blocks provided to sync."}), 400
+
+    # Re-verify live Google Calendar conflicts right before writing events
+    tz = build_tz(utc_offset)
+    starts = [parse_iso_to_tz(b.get("startIso"), tz) for b in blocks]
+    ends = [parse_iso_to_tz(b.get("endIso"), tz) for b in blocks]
+    valid_starts = [s for s in starts if s is not None]
+    valid_ends = [e for e in ends if e is not None]
+    if not valid_starts or not valid_ends:
+        return jsonify({"error": "Invalid block timestamps."}), 400
+
+    try:
+        live_events, _ = fetch_google_calendar_events(
+            access_token=access_token,
+            time_min_iso=(min(valid_starts) - timedelta(hours=1)).isoformat(),
+            time_max_iso=(max(valid_ends) + timedelta(hours=1)).isoformat(),
+            timezone_name=tz_name,
+        )
+        updating_ids = {str(b.get("googleEventId")) for b in blocks if b.get("googleEventId")}
+        conflicts = []
+        for blk in blocks:
+            bs = parse_iso_to_tz(blk.get("startIso"), tz)
+            be = parse_iso_to_tz(blk.get("endIso"), tz)
+            if not bs or not be:
+                continue
+            for ev in live_events:
+                if ev.get("allDay") or ev.get("transparency") == "transparent":
+                    continue
+                if str(ev.get("id") or "") in updating_ids:
+                    continue
+                es = parse_iso_to_tz(ev.get("start"), tz)
+                ee = parse_iso_to_tz(ev.get("end"), tz)
+                if es and ee and bs < ee and be > es:
+                    conflicts.append(f'"{blk.get("title")}" overlaps existing event "{ev.get("summary")}"')
+
+        if conflicts:
+            return jsonify({
+                "error": "New calendar conflict detected before sync: " + "; ".join(conflicts[:3]) + ". Click Re-Optimize to route around it.",
+                "conflicts": conflicts,
+            }), 409
+
+        result = sync_blocks_to_google_calendar(
+            access_token=access_token,
+            blocks=blocks,
+            timezone_name=tz_name,
+        )
+    except PermissionError as exc:
+        return jsonify({"error": str(exc), "needsAuth": True}), 401
+    except requests.RequestException:
+        logger.exception("Failed syncing blocks to Google Calendar.")
+        return jsonify({"error": "Google Calendar sync failed. Please try again."}), 502
+
+    return jsonify({
+        "syncedBlocks": result["syncedBlocks"],
+        "errors": result["errors"],
+        "syncedCount": len(result["syncedBlocks"]),
+    })
+
+
+@app.patch("/api/calendar/tasks/<event_id>/status")
+@require_firebase_user
+def google_calendar_toggle_task(event_id):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{4,256}", event_id):
+        return jsonify({"error": "Invalid calendar event ID."}), 400
+    access_token = _resolve_request_calendar_token()
+    if not access_token:
+        return jsonify({"error": "Google Calendar is not connected.", "needsAuth": True}), 401
+
+    data = request.get_json(silent=True) or {}
+    completed = bool(data.get("completed", True))
+    try:
+        updated = update_google_calendar_task_completion(
+            access_token=access_token,
+            event_id=event_id,
+            completed=completed,
+        )
+        return jsonify(updated)
+    except requests.RequestException:
+        logger.exception("Failed updating task completion on Google Calendar.")
+        return jsonify({"error": "Could not update Google Calendar event status."}), 502
+
+
+@app.delete("/api/calendar/events/<event_id>")
+@require_firebase_user
+def google_calendar_remove_event(event_id):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{4,256}", event_id):
+        return jsonify({"error": "Invalid calendar event ID."}), 400
+    access_token = _resolve_request_calendar_token()
+    if not access_token:
+        return jsonify({"error": "Google Calendar is not connected.", "needsAuth": True}), 401
+    try:
+        delete_google_calendar_event(access_token=access_token, event_id=event_id)
+        return jsonify({"deleted": True, "id": event_id})
+    except requests.RequestException:
+        logger.exception("Failed deleting Google Calendar event.")
+        return jsonify({"error": "Could not delete Google Calendar event."}), 502
+
+
+@app.post("/api/smart-scheduler/reschedule-unfinished")
+@require_firebase_user
+def smart_scheduler_reschedule_unfinished():
+    api_key = _resolve_request_gemini_key()
+    if not api_key:
+        return jsonify({
+            "error": "Gemini API key is required to reschedule unfinished tasks.",
+            "needsGeminiKey": True,
+        }), 503
+
+    data = request.get_json(silent=True) or {}
+    client_blocks = data.get("blocks") if isinstance(data.get("blocks"), list) else []
+    client_tasks = data.get("tasks") if isinstance(data.get("tasks"), list) else []
+    preferences = data.get("preferences") if isinstance(data.get("preferences"), dict) else {}
+    utc_offset = int(data.get("utcOffsetMinutes") if data.get("utcOffsetMinutes") is not None else 330)
+    tz_name = str(data.get("timezone") or "Asia/Kolkata")
+    model = str(data.get("model") or "").strip() or None
+    include_all_pending = bool(data.get("includeAllPending", False))
+    auto_sync = bool(data.get("autoSyncCalendar", True))
+
+    tz = build_tz(utc_offset)
+    now_dt = datetime.now(tz)
+
+    access_token = _resolve_request_calendar_token()
+    past_start = now_dt - timedelta(days=7)
+    future_end = now_dt + timedelta(days=8)
+    live_events = []
+    if access_token:
+        try:
+            live_events, _ = fetch_google_calendar_events(
+                access_token=access_token,
+                time_min_iso=past_start.isoformat(),
+                time_max_iso=future_end.isoformat(),
+                timezone_name=tz_name,
+            )
+        except Exception:
+            logger.warning("Could not fetch live Google Calendar events during auto-reschedule.")
+
+    # Collect unfinished overdue/carry-over items from both local schedule and Google Calendar
+    unfinished_by_key: dict[str, dict] = {}
+
+    for blk in client_blocks:
+        if blk.get("completed"):
+            continue
+        end_dt = parse_iso_to_tz(blk.get("endIso"), tz)
+        is_past_due = bool(end_dt and end_dt <= now_dt)
+        if not is_past_due and not include_all_pending and not blk.get("forceReschedule"):
+            continue
+        key = str(blk.get("googleEventId") or blk.get("blockId") or blk.get("taskId") or secrets.token_hex(4))
+        unfinished_by_key[key] = {
+            "id": str(blk.get("taskId") or f"task-{secrets.token_hex(4)}"),
+            "title": str(blk.get("title") or "Unfinished Task"),
+            "priority": blk.get("priority") if blk.get("priority") in ("critical", "high", "medium", "low") else "high",
+            "estimatedMinutes": max(15, int(blk.get("durationMinutes") or 45)),
+            "deadlineIso": blk.get("deadlineIso"),
+            "category": blk.get("category") or "DEEP_WORK",
+            "preferredWindow": "any",
+            "splittable": True,
+            "notes": "Carried over unfinished session — prioritize completion.",
+            "completed": False,
+            "googleEventId": blk.get("googleEventId"),
+            "rescheduleCount": int(blk.get("rescheduleCount") or 0) + 1,
+        }
+
+    # Also detect past-due uncompleted Ayron tasks directly from Google Calendar!
+    for ev in live_events:
+        if not ev.get("isAyronTask") or ev.get("ayronCompleted"):
+            continue
+        ev_end = parse_iso_to_tz(ev.get("end"), tz)
+        ev_start = parse_iso_to_tz(ev.get("start"), tz)
+        if not ev_end or not ev_start:
+            continue
+        is_past_due = ev_end <= now_dt
+        if not is_past_due and not include_all_pending:
+            continue
+        ev_id = str(ev.get("id") or "")
+        if ev_id and ev_id not in unfinished_by_key:
+            dur_mins = max(15, int((ev_end - ev_start).total_seconds() // 60))
+            clean_title = str(ev.get("summary") or "Task").lstrip("✅⚡ ").strip()
+            unfinished_by_key[ev_id] = {
+                "id": str(ev.get("ayronTaskId") or f"task-{secrets.token_hex(4)}"),
+                "title": clean_title,
+                "priority": ev.get("ayronPriority") if ev.get("ayronPriority") in ("critical", "high", "medium", "low") else "high",
+                "estimatedMinutes": dur_mins,
+                "deadlineIso": ev.get("ayronDeadline") or None,
+                "category": "DEEP_WORK",
+                "preferredWindow": "any",
+                "splittable": True,
+                "notes": "Detected unfinished on Google Calendar and auto-rescheduled.",
+                "completed": False,
+                "googleEventId": ev_id,
+                "rescheduleCount": int(ev.get("ayronRescheduleCount") or 0) + 1,
+            }
+
+    if include_all_pending:
+        scheduled_task_ids = {item["id"] for item in unfinished_by_key.values()}
+        for t in client_tasks:
+            if t.get("completed"):
+                continue
+            tid = str(t.get("id") or f"task-{secrets.token_hex(4)}")
+            if tid not in scheduled_task_ids:
+                unfinished_by_key[tid] = {
+                    **t,
+                    "id": tid,
+                    "rescheduleCount": int(t.get("rescheduleCount") or 0) + 1,
+                }
+
+    unfinished_list = list(unfinished_by_key.values())
+    if not unfinished_list:
+        return jsonify({
+            "rescheduledCount": 0,
+            "message": "All past scheduled tasks are already completed — nothing overdue to reschedule!",
+            "scheduledBlocks": [],
+        })
+
+    # Ensure reschedule looks across at least 3-7 days if today's remaining window is tight
+    resched_prefs = {
+        **preferences,
+        "startDate": now_dt.date().isoformat(),
+        "horizon": preferences.get("horizon") or "weekly",
+        "horizonDays": max(3, int(preferences.get("horizonDays") or 7)),
+    }
+    upcoming_events = [
+        ev for ev in live_events
+        if (parse_iso_to_tz(ev.get("end"), tz) or now_dt) > now_dt
+    ]
+
+    try:
+        plan = generate_optimized_timetable(
+            api_key=api_key,
+            prompt_text=(
+                "Automatically reschedule these unfinished/missed tasks into optimal conflict-free "
+                "slots starting from right now. Prioritize overdue and high-priority tasks first."
+            ),
+            tasks_input=unfinished_list,
+            existing_events=upcoming_events,
+            preferences=resched_prefs,
+            utc_offset_minutes=utc_offset,
+            timezone_name=tz_name,
+            preferred_model=model,
+            is_reschedule=True,
+        )
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 502
+    except Exception:
+        logger.exception("Unfinished task rescheduling failed.")
+        return jsonify({"error": "Could not reschedule unfinished tasks right now."}), 500
+
+    synced_summary = None
+    if auto_sync and access_token and plan.get("scheduledBlocks"):
+        try:
+            sync_res = sync_blocks_to_google_calendar(
+                access_token=access_token,
+                blocks=plan["scheduledBlocks"],
+                timezone_name=tz_name,
+            )
+            plan["scheduledBlocks"] = sync_res["syncedBlocks"] or plan["scheduledBlocks"]
+            synced_summary = {
+                "syncedCount": len(sync_res["syncedBlocks"]),
+                "errors": sync_res["errors"],
+            }
+        except PermissionError as exc:
+            plan.setdefault("warnings", []).append(str(exc))
+
+    plan["rescheduledCount"] = len(unfinished_list)
+    plan["existingEvents"] = upcoming_events
+    plan["calendarSync"] = synced_summary
+    return jsonify(plan)
+
+
+@app.post("/api/home-agent")
+@require_firebase_user
+def home_build_calendar_agent():
+    """
+    Unified conversational + multimodal image Calendar & Timetable endpoint for Home & Build.
+    Understands text prompts (with specific times, dates, and custom reminders like 'before 5 min')
+    AND uploaded images (such as college class timetables, exam sheets, or routine screenshots),
+    checks live Google Calendar conflicts, and adds single or recurring events directly.
+    """
+    api_key = _resolve_request_gemini_key()
+    if not api_key:
+        return jsonify({
+            "error": "Gemini API key is required. Configure GEMINI_API_KEY in .env or Smart Scheduler settings.",
+            "needsGeminiKey": True,
+        }), 503
+
+    data = request.get_json(silent=True) or {}
+    message = str(data.get("message") or "").strip()[:5000]
+    raw_images = data.get("images") if isinstance(data.get("images"), list) else []
+    utc_offset = int(data.get("utcOffsetMinutes") if data.get("utcOffsetMinutes") is not None else 330)
+    tz_name = str(data.get("timezone") or "Asia/Kolkata")
+    model = str(data.get("model") or "").strip() or None
+    auto_add = bool(data.get("autoAddToCalendar", True))
+
+    clean_images = []
+    for img in raw_images[:4]:
+        if isinstance(img, dict) and isinstance(img.get("data"), str) and img["data"].strip():
+            clean_images.append({
+                "data": img["data"].strip(),
+                "mimeType": str(img.get("mimeType") or "image/jpeg"),
+            })
+
+    if not message and not clean_images:
+        return jsonify({"error": "Type a prompt or attach a timetable/schedule image."}), 400
+
+    tz = build_tz(utc_offset)
+    now_dt = datetime.now(tz)
+    access_token = _resolve_request_calendar_token()
+    existing_events = []
+    calendar_connected = bool(access_token)
+
+    if access_token:
+        try:
+            existing_events, _ = fetch_google_calendar_events(
+                access_token=access_token,
+                time_min_iso=(now_dt - timedelta(hours=2)).isoformat(),
+                time_max_iso=(now_dt + timedelta(days=14)).isoformat(),
+                timezone_name=tz_name,
+            )
+        except PermissionError:
+            calendar_connected = False
+            access_token = None
+        except requests.RequestException:
+            logger.warning("Could not prefetch Google Calendar events in home_build_calendar_agent.")
+
+    try:
+        agent_out = run_home_build_agent(
+            api_key=api_key,
+            prompt_text=message,
+            images=clean_images,
+            existing_events=existing_events,
+            utc_offset_minutes=utc_offset,
+            timezone_name=tz_name,
+            preferred_model=model,
+        )
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 502
+    except Exception:
+        logger.exception("Home & Build multimodal calendar agent failed.")
+        return jsonify({"error": "Could not analyze that schedule/image right now. Please try again."}), 500
+
+    intent = agent_out["intent"]
+    prepared_events = agent_out["preparedEvents"]
+    synced_events = []
+    sync_errors = []
+    needs_calendar_auth = False
+
+    if intent == "schedule_calendar" and prepared_events:
+        if access_token and auto_add:
+            try:
+                sync_res = sync_rich_events_to_google_calendar(
+                    access_token=access_token,
+                    events_to_create=prepared_events,
+                    timezone_name=tz_name,
+                )
+                synced_events = sync_res["syncedEvents"]
+                sync_errors = sync_res["errors"]
+            except PermissionError:
+                needs_calendar_auth = True
+                calendar_connected = False
+        elif not access_token:
+            needs_calendar_auth = True
+    elif intent in ("query_calendar", "reschedule_unfinished") and not access_token:
+        needs_calendar_auth = True
+
+    return jsonify({
+        "intent": intent,
+        "reply": agent_out["reply"],
+        "events": synced_events if synced_events else prepared_events,
+        "syncedCount": len(synced_events),
+        "calendarConnected": calendar_connected,
+        "needsCalendarAuth": needs_calendar_auth,
+        "upcomingCalendarEvents": existing_events[:15] if intent == "query_calendar" else [],
+        "warnings": (agent_out.get("warnings") or []) + sync_errors,
+        "modelUsed": agent_out["modelUsed"],
+    })
+
+
+@app.post("/api/calendar/add-prepared-events")
+@require_firebase_user
+def google_calendar_add_prepared_events():
+    access_token = _resolve_request_calendar_token()
+    if not access_token:
+        return jsonify({
+            "error": "Connect Google Calendar first to add these events.",
+            "needsAuth": True,
+        }), 401
+
+    data = request.get_json(silent=True) or {}
+    events = data.get("events") if isinstance(data.get("events"), list) else []
+    tz_name = str(data.get("timezone") or "Asia/Kolkata")
+    if not events:
+        return jsonify({"error": "No events provided to add."}), 400
+
+    try:
+        res = sync_rich_events_to_google_calendar(
+            access_token=access_token,
+            events_to_create=events,
+            timezone_name=tz_name,
+        )
+        return jsonify({
+            "syncedEvents": res["syncedEvents"],
+            "syncedCount": len(res["syncedEvents"]),
+            "errors": res["errors"],
+        })
+    except PermissionError as exc:
+        return jsonify({"error": str(exc), "needsAuth": True}), 401
+    except requests.RequestException:
+        logger.exception("Failed adding prepared events to Google Calendar.")
+        return jsonify({"error": "Could not add events to Google Calendar right now."}), 502
 
 
 if __name__ == "__main__":
