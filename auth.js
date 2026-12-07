@@ -324,6 +324,8 @@ window.rushoAuth = Object.freeze({
         const provider = new GoogleAuthProvider();
         provider.addScope("https://www.googleapis.com/auth/calendar.events");
         provider.addScope("https://www.googleapis.com/auth/calendar.readonly");
+        provider.addScope("https://www.googleapis.com/auth/gmail.readonly");
+        provider.addScope("https://www.googleapis.com/auth/gmail.compose");
         provider.setCustomParameters({ prompt: "consent" });
 
         let result;

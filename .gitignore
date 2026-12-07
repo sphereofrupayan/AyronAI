@@ -14,3 +14,5 @@ logos/
 .env*
 !.env.example
 .calendar_tokens.local.json
+.chat_history.local.json
+.gmail_state.local.json

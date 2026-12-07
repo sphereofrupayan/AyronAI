@@ -1,11 +1,14 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#090b10">
-    <title>Ayron — Agentic AI Workspace</title>
+    <meta name="theme-color" content="#080b11">
+    <title>Ayron — AI Workspace</title>
     <link rel="shortcut icon" type="image/x-icon" href="R.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,17 +16,28 @@
         <div class="auth-decoration auth-decoration-one" aria-hidden="true"></div>
         <div class="auth-decoration auth-decoration-two" aria-hidden="true"></div>
         <div class="auth-layout">
-            <div class="auth-photo" aria-hidden="true"></div>
             <div class="auth-card">
                 <a class="brand auth-brand" href="/" aria-label="Ayron home">
                     <span class="brand-mark">A</span>
-                    <span>Ayron</span>
-                    <span class="brand-tag">STUDIO</span>
+                    <span>AYRON</span>
                 </a>
                 <div class="auth-intro">
-                    <span class="auth-eyebrow">AGENTIC AI WORKSPACE</span>
-                    <h1 id="authHeading">Build, Research &amp;<br><span>Automate Faster</span></h1>
-                    <p>Sign in to launch intelligent sessions, modules, and autonomous routines.</p>
+                    <span class="auth-eyebrow">AI WORKSPACE</span>
+                    <h1 id="authHeading" class="auth-handwrite-heading">
+                        <span class="visually-hidden">Welcome to Ayron AI</span>
+                        <svg class="handwrite-svg auth-handwrite-svg" viewBox="0 0 560 126" aria-hidden="true" focusable="false">
+                            <defs>
+                                <linearGradient id="authHandwriteGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                    <stop offset="0%" stop-color="#38bdf8" />
+                                    <stop offset="100%" stop-color="#818cf8" />
+                                </linearGradient>
+                            </defs>
+                            <text class="hw-line hw-line-1" x="280" y="46" text-anchor="middle">WELCOME TO</text>
+                            <text class="hw-line hw-line-2" x="280" y="100" text-anchor="middle">AYRON AI</text>
+                            <path class="hw-underline" d="M 155 116 Q 280 108 405 117" fill="none" stroke="url(#authHandwriteGrad)" stroke-width="2.8" stroke-linecap="round" />
+                        </svg>
+                    </h1>
+                    <p class="handwrite-sub">Sign in to chat, sync timetables, and automate tasks.</p>
                 </div>
                 <button class="google-signin" id="googleSignInBtn" type="button" disabled>
                     <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -35,10 +49,10 @@
                     <span>Continue with Google</span>
                     <span class="auth-button-arrow" aria-hidden="true">→</span>
                 </button>
-                <div class="auth-divider"><span>OR SIGN IN WITH A CODE</span></div>
+                <div class="auth-divider"><span>OR EMAIL CODE</span></div>
                 <button class="auth-method-toggle email-signin-toggle" id="emailAuthToggle" type="button" disabled>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m3 7 9 6 9-6"></path></svg>
-                    <span>Continue with email code</span>
+                    <span>Sign in with email</span>
                 </button>
                 <p class="auth-hint email-auth-setup-notice" id="emailAuthSetupNotice" role="status" hidden></p>
 
@@ -46,54 +60,53 @@
                     <div id="emailEntry">
                         <label class="auth-label" for="emailAddress">Email address</label>
                         <input id="emailAddress" name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
-                        <p class="auth-hint">We'll email you a secure, one-time 6-digit sign-in code.</p>
-                        <button class="auth-primary-button" id="sendEmailOtpBtn" type="submit" disabled>Send email code <span>→</span></button>
+                        <p class="auth-hint">We will send a one-time 6-digit code.</p>
+                        <button class="auth-primary-button" id="sendEmailOtpBtn" type="submit" disabled>Send code <span>→</span></button>
                     </div>
                     <div id="emailOtpEntry" hidden>
-                        <label class="auth-label" for="emailOtpCode">Email verification code</label>
-                        <input id="emailOtpCode" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="Enter 6-digit code">
+                        <label class="auth-label" for="emailOtpCode">6-digit code</label>
+                        <input id="emailOtpCode" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000">
                         <p class="auth-hint" id="emailOtpSentNotice">Enter the code sent to your email.</p>
-                        <button class="auth-primary-button" id="verifyEmailOtpBtn" type="submit">Verify and sign in <span>→</span></button>
+                        <button class="auth-primary-button" id="verifyEmailOtpBtn" type="submit">Verify &amp; sign in <span>→</span></button>
                         <div class="otp-secondary-actions">
-                            <button id="changeEmailBtn" type="button">Use a different email</button>
+                            <button id="changeEmailBtn" type="button">Change email</button>
                             <button id="resendEmailOtpBtn" type="button">Resend code</button>
                         </div>
                     </div>
                 </form>
 
-                <p class="auth-status" id="authStatus" role="status" aria-live="polite">Checking secure sign-in configuration…</p>
-                <p class="auth-legal">Your sign-in is protected by Google Firebase.</p>
-                <p class="auth-copyright">© Rupayan Chattaraj. All rights reserved.</p>
+                <p class="auth-status" id="authStatus" role="status" aria-live="polite">Checking sign-in…</p>
+                <p class="auth-copyright">© Rupayan Chattaraj</p>
             </div>
         </div>
     </section>
 
     <div class="app-shell" id="appShell" inert>
+        <div class="sidebar-backdrop" id="sidebarBackdrop" hidden aria-hidden="true"></div>
+
         <aside class="sidebar" id="historyPanel" aria-label="Main navigation">
             <div class="sidebar-top">
                 <a class="brand" href="/" aria-label="Ayron home">
                     <span class="brand-mark">A</span>
-                    <span class="brand-title">Ayron</span>
-                    <span class="brand-tag">OS</span>
+                    <span class="brand-title">AYRON</span>
                 </a>
-                <button class="icon-button sidebar-search" id="searchHistoryBtn" type="button" aria-label="Search sessions" title="Search sessions">
+                <button class="icon-button sidebar-search" id="searchHistoryBtn" type="button" aria-label="Search sessions" title="Search recent chats">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
                 </button>
-                <button class="icon-button sidebar-collapse" id="sidebarCollapseBtn" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">
+                <button class="icon-button sidebar-collapse" id="sidebarCollapseBtn" type="button" aria-label="Toggle sidebar" title="Toggle sidebar">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5"></rect><path d="M9 4v16"></path></svg>
                 </button>
             </div>
 
             <div class="sidebar-content">
-                <div class="nav-group-label">WORKSPACE</div>
+                <div class="nav-group-label">MENU</div>
                 <button class="nav-button active" id="newChatBtn" type="button">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"></path></svg>
-                    <span>Home &amp; Build</span>
-                    <kbd>Ctrl K</kbd>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+                    <span>New Chat</span>
                 </button>
                 <button class="nav-button" id="openSmartSchedulerBtn" type="button">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"></rect><path d="M8 2.5v4M16 2.5v4M3.5 9.5h17M8 14h3M13 14h3M8 17.5h5"></path></svg>
-                    <span>Smart Scheduler</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"></rect><path d="M8 2.5v4M16 2.5v4M3.5 9.5h17M8 14h3M13 14h3"></path></svg>
+                    <span>Timetable</span>
                     <span class="nav-pill accent-pill" id="sidebarSmartBadge">AI</span>
                 </button>
                 <button class="nav-button" id="openSchedulerBtn" type="button">
@@ -103,97 +116,30 @@
                 </button>
                 <button class="nav-button" id="openToolsBtn" type="button">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"></rect></svg>
-                    <span>All Modules</span>
-                    <kbd>/</kbd>
+                    <span>Tools</span>
                 </button>
-
-                <div class="more-nav-wrap">
-                    <button class="nav-button" id="moreNavBtn" type="button" aria-expanded="false" aria-controls="moreNavMenu">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="19" cy="12" r="1.6"></circle></svg>
-                        <span>More</span>
-                        <span class="more-chevron" aria-hidden="true">▾</span>
-                    </button>
-                    <div class="more-nav-menu" id="moreNavMenu" hidden>
-                        <button class="more-menu-item highlight-schedule" type="button" data-more-action="schedule-new">
-                            <span class="more-item-icon">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v3M16 2v3M3.5 9h17"></path><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"></rect><path d="M12 12v4l2.5 1.5"></path></svg>
-                            </span>
-                            <span class="more-item-copy">
-                                <strong>Schedule a task</strong>
-                                <small>Deploy recurring AI routines</small>
-                            </span>
-                            <span class="more-item-tag">NEW</span>
-                        </button>
-                        <button class="more-menu-item" type="button" data-more-action="schedule-blueprints">
-                            <span class="more-item-icon">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h14"></path><circle cx="18" cy="12" r="2"></circle></svg>
-                            </span>
-                            <span class="more-item-copy">
-                                <strong>Routine blueprints</strong>
-                                <small>Ready-made cron &amp; digest specs</small>
-                            </span>
-                        </button>
-                        <button class="more-menu-item" type="button" data-more-action="image">
-                            <span class="more-item-icon">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg>
-                            </span>
-                            <span class="more-item-copy">
-                                <strong>Image studio</strong>
-                                <small>Generate visuals with Flux AI</small>
-                            </span>
-                        </button>
-                        <button class="more-menu-item" type="button" data-more-action="research">
-                            <span class="more-item-icon">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16.5 16.5 4 4M8 11h6M11 8v6"></path></svg>
-                            </span>
-                            <span class="more-item-copy">
-                                <strong>Deep research</strong>
-                                <small>Cited multi-source reports</small>
-                            </span>
-                        </button>
-                        <button class="more-menu-item" type="button" data-more-action="sketch">
-                            <span class="more-item-icon">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"></path><path d="m14 7 3 3"></path></svg>
-                            </span>
-                            <span class="more-item-copy">
-                                <strong>Canvas sketch</strong>
-                                <small>Whiteboard &amp; export diagrams</small>
-                            </span>
-                        </button>
-                        <button class="more-menu-item" type="button" data-more-action="pdf">
-                            <span class="more-item-icon">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><path d="M14 3v6h6"></path></svg>
-                            </span>
-                            <span class="more-item-copy">
-                                <strong>PDF workspace</strong>
-                                <small>Interrogate uploaded docs</small>
-                            </span>
-                        </button>
-                    </div>
-                </div>
 
                 <div class="sidebar-section">
                     <div class="section-heading">
-                        <span>RECENT SESSIONS</span>
-                        <button class="icon-button small-icon" id="clearHistoryBtn" type="button" title="Clear recent sessions" aria-label="Clear recent sessions">
+                        <span>RECENT</span>
+                        <button class="icon-button small-icon" id="clearHistoryBtn" type="button" title="Clear recent chats" aria-label="Clear recent chats">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3"></path></svg>
                         </button>
                     </div>
                     <label class="history-search-wrap" id="historySearchWrap" hidden>
-                        <input id="historySearchInput" type="search" placeholder="Filter recent sessions…" aria-label="Search recent chats">
+                        <input id="historySearchInput" type="search" placeholder="Search chats…" aria-label="Search recent chats">
                     </label>
                     <ul id="historyList" class="history-list"></ul>
-                    <p class="empty-history" id="emptyHistory">No recent sessions yet. Launch a prompt to begin.</p>
+                    <p class="empty-history" id="emptyHistory">No recent chats yet.</p>
                 </div>
             </div>
 
             <div class="account-area">
-                <div class="avatar" aria-hidden="true">RC</div>
+                <div class="avatar" aria-hidden="true">A</div>
                 <div class="account-copy">
-                    <strong id="accountName">Ayron user</strong>
-                    <span id="accountEmail">Workspace ready</span>
+                    <strong id="accountName">Ayron User</strong>
+                    <span id="accountEmail">Online</span>
                 </div>
-                <button class="upgrade-button" id="upgradeBtn" type="button">Pro</button>
                 <button class="logout-button" id="logoutBtn" type="button" title="Sign out" aria-label="Sign out">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path></svg>
                 </button>
@@ -210,17 +156,31 @@
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
                     </button>
                     <div class="workspace-breadcrumb">
-                        <span class="model-picker" aria-label="Assistant name">Ayron <span>/</span></span>
-                        <span class="workspace-current" id="workspaceViewLabel">Home Studio</span>
-                    </div>
-                    <span class="agent-online-pill" title="Groq &amp; Multi-Tool Engine Ready">
                         <span class="pulse-dot" aria-hidden="true"></span>
-                        <span>Agents Online</span>
-                    </span>
+                        <span class="workspace-current" id="workspaceViewLabel">Chat</span>
+                    </div>
                 </div>
 
                 <div class="topbar-right">
-                    <button class="gcal-oauth-btn topbar-gcal-btn" id="topGcalConnectBtn" type="button" title="Connect Google Calendar to schedule directly from Home &amp; Build">
+                    <div class="notif-wrap">
+                        <button class="icon-button notif-bell" id="notifBtn" type="button" aria-label="Email notifications" aria-haspopup="true" aria-expanded="false" title="Important emails">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                            <span class="notif-badge" id="notifBadge" hidden>0</span>
+                        </button>
+                        <section class="notif-panel" id="notifPanel" hidden aria-label="Important emails">
+                            <header class="notif-head">
+                                <strong>Important emails</strong>
+                                <button class="notif-btn ghost" id="notifRefreshBtn" type="button" hidden>Refresh</button>
+                            </header>
+                            <div class="notif-list" id="notifList"></div>
+                            <footer class="notif-foot">
+                                <span id="notifStatus">Not connected</span>
+                                <button class="notif-btn primary" id="notifConnectBtn" type="button">Connect Gmail &amp; Calendar</button>
+                                <button class="notif-btn ghost" id="notifDisconnectBtn" type="button" hidden>Disconnect</button>
+                            </footer>
+                        </section>
+                    </div>
+                    <button class="gcal-oauth-btn topbar-gcal-btn" id="topGcalConnectBtn" type="button" title="Connect Google Calendar">
                         <svg viewBox="0 0 48 48" aria-hidden="true">
                             <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/>
                             <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.75 7.18l7.73 6C44.43 37.93 46.98 31.77 46.98 24.55Z"/>
@@ -229,229 +189,133 @@
                         </svg>
                         <span id="topGcalConnectLabel">Connect Calendar</span>
                     </button>
-                    <button class="topbar-chip topbar-chip-accent" id="topSmartScheduleBtn" type="button" title="Open AI Smart Timetable &amp; Google Calendar Scheduler">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"></rect><path d="M8 2.5v4M16 2.5v4M3.5 9.5h17"></path></svg>
-                        <span>Smart Timetable</span>
-                        <strong id="topSmartCount">0</strong>
-                    </button>
-                    <button class="topbar-chip" id="topScheduleBtn" type="button" title="Open Routine &amp; Task Scheduler">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 1.8"></path></svg>
-                        <span>Routines</span>
-                        <strong id="topScheduleCount">0</strong>
-                    </button>
-                    <button class="topbar-chip topbar-chip-muted" id="topModulesBtn" type="button" title="Browse assistant modules">
-                        <span>Modules</span>
-                    </button>
-                    <button class="top-upgrade" id="topUpgradeBtn" type="button"><span>✦</span> Upgrade</button>
                 </div>
             </header>
 
-            <!-- HOME & CONVERSATION STUDIO VIEW (app.emergent.sh/home style) -->
+            <!-- CLEAN HOME & CHAT STUDIO -->
             <div class="workspace-stage" id="chatWorkspaceView">
-                <section class="conversation" aria-live="polite">
-                    <div class="welcome-screen" id="welcomeScreen">
-                        <div class="hero-badges">
-                            <div class="special-date" id="specialDate" role="status" aria-live="polite">
-                                <span class="special-date-label">PULSE</span>
-                                <strong id="specialDateName">Syncing calendar…</strong>
-                                <time id="specialDateDay"></time>
+                <div class="stage-center-wrap">
+                    <section class="conversation" aria-live="polite">
+                        <div class="welcome-screen is-writing" id="welcomeScreen">
+                            <div class="hero-badges">
+                                <div class="special-date" id="specialDate" role="status" aria-live="polite">
+                                    <span class="special-date-label">LIVE</span>
+                                    <strong id="specialDateName">Workspace ready</strong>
+                                    <time id="specialDateDay"></time>
+                                </div>
                             </div>
-                        </div>
-                        <h1 class="hero-heading">What will you <span>build or automate</span> today?</h1>
-                        <p class="hero-subtitle">Spec out an idea, run deep research, or deploy an autonomous routine on your schedule.</p>
-                    </div>
-
-                    <div class="chat-thread" id="chatThread"></div>
-                    <div id="responseText" class="visually-hidden" aria-live="polite"></div>
-                </section>
-
-                <div class="composer-area" id="composerArea">
-                    <div class="composer" id="textInputContainer">
-                        <div class="composer-tools-menu" id="composerToolsMenu" role="menu" aria-label="Workspace actions" hidden>
-                            <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="upload-image">
-                                <span class="composer-tool-icon accent-cyan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg></span>
-                                <span class="composer-tool-copy"><strong>Upload timetable / image</strong><small>Analyze routine photo &amp; add to Google Calendar</small></span>
-                                <span class="composer-tool-cta">Vision</span>
-                            </button>
-                            <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="connect-gcal">
-                                <span class="composer-tool-icon accent-cyan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"></rect><path d="M8 2.5v4M16 2.5v4M3.5 9.5h17"></path></svg></span>
-                                <span class="composer-tool-copy"><strong>Google Calendar OAuth</strong><small id="menuGcalSubtext">Link calendar for instant chat scheduling</small></span>
-                                <span class="composer-tool-cta" id="menuGcalCta">Connect</span>
-                            </button>
-                            <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="schedule">
-                                <span class="composer-tool-icon accent-cyan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 1.8"></path></svg></span>
-                                <span class="composer-tool-copy"><strong>Schedule a task</strong><small>Launch recurring or timed AI workflows</small></span>
-                                <span class="composer-tool-cta">Studio ↗</span>
-                            </button>
-                            <div class="composer-tool-divider" role="separator"></div>
-                            <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="pdf">
-                                <span class="composer-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path><rect x="3" y="3" width="18" height="18" rx="4"></rect></svg></span>
-                                <span class="composer-tool-copy"><strong>Attach PDF document</strong><small>Upload &amp; interrogate files</small></span>
-                            </button>
-                            <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="library">
-                                <span class="composer-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"></path><path d="M4 5.5v16M8 7h8M8 11h7"></path></svg></span>
-                                <span class="composer-tool-copy"><strong>Open module deck</strong><small>10 specialized AI workflows</small></span>
-                            </button>
-                            <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="image">
-                                <span class="composer-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg></span>
-                                <span class="composer-tool-copy"><strong>Create image</strong><small>Generate high-detail visuals</small></span>
-                            </button>
-                            <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="web">
-                                <span class="composer-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"></path></svg></span>
-                                <span class="composer-tool-copy"><strong>Live web search</strong><small>Real-time facts &amp; links</small></span>
-                            </button>
-                            <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="research">
-                                <span class="composer-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V4m0 1c6-4 10 4 16 0v10c-6 4-10-4-16 0"></path></svg></span>
-                                <span class="composer-tool-copy"><strong>Deep research</strong><small>Synthesize multi-source reports</small></span>
-                            </button>
-                            <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="sketch">
-                                <span class="composer-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"></path><path d="m14 7 3 3"></path></svg></span>
-                                <span class="composer-tool-copy"><strong>Canvas sketch</strong><small>Draw &amp; export PNG wireframes</small></span>
-                            </button>
-                            <button class="composer-tool-option" id="thinkMenuOption" type="button" role="menuitemcheckbox" aria-checked="false" data-composer-action="think">
-                                <span class="composer-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M8 14.5a7 7 0 1 1 8 0c-.8.6-1 1.2-1 2.5H9c0-1.3-.2-1.9-1-2.5Z"></path></svg></span>
-                                <span class="composer-tool-copy"><strong>Deep thinking</strong><small>Extended structured reasoning</small></span>
-                            </button>
-                            <div class="composer-tool-divider" role="separator"></div>
-                            <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="github">
-                                <span class="composer-tool-icon brand-github"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path></svg></span>
-                                <span class="composer-tool-copy"><strong>GitHub</strong><small>Connect repositories &amp; workflows</small></span>
-                                <span class="composer-tool-cta">Connect</span>
-                            </button>
-                            <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="platform">
-                                <span class="composer-tool-icon brand-openai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729z"></path></svg></span>
-                                <span class="composer-tool-copy"><strong>API Console</strong><small>Manage model keys &amp; usage</small></span>
-                                <span class="composer-tool-cta">Connect</span>
-                            </button>
-                            <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="gmail">
-                                <span class="composer-tool-icon brand-gmail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"></path></svg></span>
-                                <span class="composer-tool-copy"><strong>Gmail</strong><small>Open mail workspace</small></span>
-                                <span class="composer-tool-cta">Connect</span>
-                            </button>
+                            <h1 class="hero-heading">
+                                <span class="visually-hidden">What will you build today?</span>
+                                <svg class="handwrite-svg hero-handwrite-svg" viewBox="0 0 720 148" aria-hidden="true" focusable="false">
+                                    <defs>
+                                        <linearGradient id="heroHandwriteGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                            <stop offset="0%" stop-color="#38bdf8" />
+                                            <stop offset="52%" stop-color="#818cf8" />
+                                            <stop offset="100%" stop-color="#c084fc" />
+                                        </linearGradient>
+                                    </defs>
+                                    <text class="hw-line hw-line-1" x="360" y="54" text-anchor="middle">WHAT WILL YOU</text>
+                                    <text class="hw-line hw-line-2" x="360" y="114" text-anchor="middle">BUILD TODAY?</text>
+                                    <path class="hw-underline" d="M 195 132 Q 360 122 525 133" fill="none" stroke="url(#heroHandwriteGrad)" stroke-width="3" stroke-linecap="round" />
+                                </svg>
+                            </h1>
+                            <p class="hero-subtitle handwrite-sub">Ask anything, schedule events, or drop a timetable photo.</p>
                         </div>
 
-                        <div class="composer-mode-tabs" role="tablist" aria-label="Execution mode">
-                            <button class="composer-mode-tab active" type="button" role="tab" aria-selected="true" data-composer-mode="chat">
-                                <span>⚡</span> Build &amp; Ask
-                            </button>
-                            <button class="composer-mode-tab" type="button" role="tab" aria-selected="false" data-composer-mode="smart-schedule">
-                                <span>📅</span> Smart Timetable
-                            </button>
-                            <button class="composer-mode-tab" type="button" role="tab" aria-selected="false" data-composer-mode="plan">
-                                <span>🧭</span> Plan Mode
-                            </button>
-                            <button class="composer-mode-tab" type="button" role="tab" aria-selected="false" data-composer-mode="schedule">
-                                <span>⏱</span> Schedule Routine
-                            </button>
-                            <button class="composer-mode-tab" type="button" role="tab" aria-selected="false" data-composer-mode="research-quick">
-                                <span>🔬</span> Deep Research
-                            </button>
-                        </div>
+                        <div class="chat-thread" id="chatThread"></div>
+                        <div id="responseText" class="visually-hidden" aria-live="polite"></div>
+                    </section>
 
-                        <input id="homeImageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
-                        <div class="home-attachment-strip" id="homeAttachmentStrip" hidden aria-label="Attached images"></div>
-
-                        <textarea id="textInput" rows="2" placeholder="Type an event (e.g. 'Monday Dec 7 8–9 AM DSA quiz, remind 5m before'), upload/paste a college timetable image, or ask anything…" aria-label="Prompt Ayron"></textarea>
-
-                        <div class="inline-schedule-bar" id="inlineScheduleBar" hidden>
-                            <div class="inline-schedule-controls">
-                                <span class="inline-schedule-label">CADENCE</span>
-                                <select id="inlineScheduleCadence" aria-label="Routine frequency">
-                                    <option value="daily">Daily</option>
-                                    <option value="weekdays">Weekdays (Mon–Fri)</option>
-                                    <option value="weekly">Weekly</option>
-                                    <option value="monthly">Monthly</option>
-                                    <option value="once">One-time</option>
-                                </select>
-                                <input type="time" id="inlineScheduleTime" value="09:00" aria-label="Execution time">
-                            </div>
-                            <button class="inline-open-studio" id="inlineOpenStudioBtn" type="button">Advanced Studio ↗</button>
-                        </div>
-
-                        <div class="composer-footer">
-                            <div class="composer-left-tools">
-                                <button class="composer-icon add-button" id="composerAddBtn" type="button" aria-label="Open workspace tools" aria-haspopup="menu" aria-expanded="false" aria-controls="composerToolsMenu" title="Attach or select tool">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
-                                    <span>Attach</span>
+                    <div class="composer-area" id="composerArea">
+                        <div class="composer" id="textInputContainer">
+                            <div class="composer-tools-menu" id="composerToolsMenu" role="menu" aria-label="Quick actions" hidden>
+                                <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="upload-image">
+                                    <span class="composer-tool-icon accent-cyan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg></span>
+                                    <span class="composer-tool-copy"><strong>Upload Timetable</strong><small>Scan image &amp; sync Calendar</small></span>
                                 </button>
-                                <button class="composer-icon image-attach-btn" id="composerImageBtn" type="button" aria-label="Upload timetable or schedule image" title="Upload or paste an image / college timetable">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg>
-                                    <span>Image</span>
+                                <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="pdf">
+                                    <span class="composer-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><path d="M14 3v6h6"></path></svg></span>
+                                    <span class="composer-tool-copy"><strong>Ask a PDF</strong><small>Upload &amp; query document</small></span>
                                 </button>
-                                <button class="think-button" id="thinkBtn" type="button" aria-pressed="false" title="Toggle deep structured reasoning">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 3.5v17M3.5 12h17"></path></svg>
-                                    <span>Think</span>
+                                <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="web">
+                                    <span class="composer-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"></path></svg></span>
+                                    <span class="composer-tool-copy"><strong>Web Search</strong><small>Live facts &amp; sources</small></span>
                                 </button>
-                                <button class="composer-gcal-pill" id="composerGcalPill" type="button" title="Google Calendar status — click to connect or sync">
-                                    <span class="gcal-pill-dot" id="composerGcalDot" aria-hidden="true"></span>
-                                    <span id="composerGcalText">Link Calendar</span>
+                                <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="image">
+                                    <span class="composer-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10.8l-6.1 2L12 18.6l-1.9-5.8L4 10.8l6.1-2z"></path></svg></span>
+                                    <span class="composer-tool-copy"><strong>Generate Image</strong><small>Create AI visuals</small></span>
                                 </button>
                             </div>
 
-                            <div class="composer-actions">
-                                <button class="composer-icon voice-button" id="btn" type="button" aria-label="Start voice input" title="Start voice input">
-                                    <img src="mic.svg" alt="">
-                                    <span id="content" class="visually-hidden">Click to Speak</span>
-                                </button>
-                                <button class="send-button" id="sendBtn" type="button" aria-label="Run prompt" title="Run prompt">
-                                    <span id="sendBtnLabel">Run</span>
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"></path></svg>
-                                </button>
+                            <input id="homeImageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+                            <div class="home-attachment-strip" id="homeAttachmentStrip" hidden aria-label="Attached images"></div>
+
+                            <textarea id="textInput" rows="2" placeholder="Ask anything, schedule an event, or paste a timetable image…" aria-label="Prompt Ayron"></textarea>
+
+                            <div class="inline-schedule-bar" id="inlineScheduleBar" hidden>
+                                <div class="inline-schedule-controls">
+                                    <span class="inline-schedule-label">CADENCE</span>
+                                    <select id="inlineScheduleCadence" aria-label="Routine frequency">
+                                        <option value="daily">Daily</option>
+                                        <option value="weekdays">Weekdays</option>
+                                        <option value="weekly">Weekly</option>
+                                        <option value="once">One-time</option>
+                                    </select>
+                                    <input type="time" id="inlineScheduleTime" value="09:00" aria-label="Execution time">
+                                </div>
+                            </div>
+
+                            <div class="composer-footer">
+                                <div class="composer-left-tools">
+                                    <button class="composer-icon add-button" id="composerAddBtn" type="button" aria-label="Open quick actions" aria-haspopup="menu" aria-expanded="false" aria-controls="composerToolsMenu" title="More actions">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+                                        <span>Add</span>
+                                    </button>
+                                    <button class="composer-icon image-attach-btn" id="composerImageBtn" type="button" aria-label="Upload image" title="Upload image or timetable">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg>
+                                        <span>Image</span>
+                                    </button>
+                                    <button class="think-button" id="thinkBtn" type="button" aria-pressed="false" title="Toggle deep reasoning">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7v5l3 2"></path></svg>
+                                        <span>Think</span>
+                                    </button>
+                                </div>
+
+                                <div class="composer-actions">
+                                    <button class="composer-icon voice-button" id="btn" type="button" aria-label="Voice input" title="Voice input">
+                                        <img src="mic.svg" alt="">
+                                        <span id="content" class="visually-hidden">Speak</span>
+                                    </button>
+                                    <button class="send-button" id="sendBtn" type="button" aria-label="Send prompt" title="Send prompt">
+                                        <span id="sendBtnLabel">Send</span>
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"></path></svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="home-launchpad" id="homeLaunchpad">
+                            <div class="home-routines-strip" id="homeRoutinesStrip" hidden>
+                                <div class="routines-strip-left">
+                                    <span class="pulse-dot" aria-hidden="true"></span>
+                                    <span class="strip-eyebrow">NEXT RUN</span>
+                                    <strong id="homeNextRoutineText">No active routines</strong>
+                                </div>
+                                <button class="strip-manage-btn" id="homeManageRoutinesBtn" type="button">View →</button>
                             </div>
                         </div>
                     </div>
-
-                    <!-- EMERGENT-STYLE LAUNCHPAD STARTERS & LIVE ROUTINE STRIP -->
-                    <div class="home-launchpad" id="homeLaunchpad">
-                        <div class="launchpad-pills">
-                            <button class="suggestion" type="button" data-prompt="Architect a full-stack SaaS MVP with database schema, API routes, and deployment checklist">
-                                <span class="suggestion-tag">BUILD</span>
-                                <span>Architect a SaaS MVP</span>
-                            </button>
-                            <button class="suggestion" type="button" data-prompt="Map out a focused 7-day technical interview and system design prep sprint">
-                                <span class="suggestion-tag">PLAN</span>
-                                <span>7-day system design sprint</span>
-                            </button>
-                            <button class="suggestion" type="button" data-prompt="Explain distributed caching, Redis eviction policies, and read-through strategies simply">
-                                <span class="suggestion-tag">LEARN</span>
-                                <span>Distributed caching deep dive</span>
-                            </button>
-                            <button class="launchpad-schedule-cta" id="launchpadUploadTimetableBtn" type="button">
-                                <span class="suggestion-tag accent">VISION + GCAL</span>
-                                <span>Upload college routine image →</span>
-                            </button>
-                            <button class="launchpad-schedule-cta" id="launchpadSmartScheduleBtn" type="button">
-                                <span class="suggestion-tag accent">GEMINI + GCAL</span>
-                                <span>Optimize daily/weekly timetable →</span>
-                            </button>
-                            <button class="launchpad-schedule-cta" id="launchpadScheduleBtn" type="button">
-                                <span class="suggestion-tag accent">CRON</span>
-                                <span>Automate a recurring task →</span>
-                            </button>
-                        </div>
-
-                        <div class="home-routines-strip" id="homeRoutinesStrip" hidden>
-                            <div class="routines-strip-left">
-                                <span class="pulse-dot" aria-hidden="true"></span>
-                                <span class="strip-eyebrow">NEXT SCHEDULED RUN</span>
-                                <strong id="homeNextRoutineText">No active routines</strong>
-                            </div>
-                            <button class="strip-manage-btn" id="homeManageRoutinesBtn" type="button">Open Studio →</button>
-                        </div>
-                    </div>
-
-                    <p class="disclaimer">Ayron Autonomous Workspace · Verify critical outputs before production use.</p>
                 </div>
             </div>
 
-            <!-- AUTONOMOUS ROUTINE & TASK SCHEDULER STUDIO (Non-ChatGPT Architecture) -->
+            <!-- AUTOMATIONS STUDIO -->
             <section class="scheduler-studio" id="schedulerSection" aria-labelledby="schedulerHeading" hidden>
                 <div class="scheduler-scroll">
                     <div class="scheduler-header">
                         <div class="scheduler-title-block">
-                            <span class="studio-eyebrow">AUTONOMOUS EXECUTION PIPELINE</span>
-                            <h1 id="schedulerHeading">Routine &amp; Task Studio</h1>
-                            <p>Design recurring briefings, automated web pulses, and timed study or engineering runs.</p>
+                            <span class="studio-eyebrow">AUTOMATIONS</span>
+                            <h1 id="schedulerHeading">Scheduled Tasks</h1>
+                            <p>Run AI prompts automatically on your daily or weekly schedule.</p>
                         </div>
                         <div class="scheduler-header-actions">
                             <button class="studio-secondary-btn" id="notifyPermBtn" type="button">
@@ -459,82 +323,70 @@
                                 <span id="notifyPermLabel">Enable Alerts</span>
                             </button>
                             <button class="studio-ghost-btn" id="schedulerBackToChatBtn" type="button">
-                                <span>← Workspace Chat</span>
+                                <span>← Back to Chat</span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- 4-METRIC TELEMETRY BAR -->
                     <div class="telemetry-grid">
                         <div class="telemetry-card">
-                            <span class="telemetry-label">ACTIVE PIPELINES</span>
+                            <span class="telemetry-label">ACTIVE</span>
                             <div class="telemetry-value-row">
                                 <strong id="statActiveCount">0</strong>
-                                <span class="telemetry-chip live">ARMED</span>
+                                <span class="telemetry-chip live">LIVE</span>
                             </div>
                         </div>
                         <div class="telemetry-card">
-                            <span class="telemetry-label">NEXT DISPATCH</span>
+                            <span class="telemetry-label">NEXT RUN</span>
                             <div class="telemetry-value-row">
                                 <strong id="statNextRun" class="telemetry-compact">Standby</strong>
                             </div>
                         </div>
                         <div class="telemetry-card">
-                            <span class="telemetry-label">RUNS EXECUTED</span>
+                            <span class="telemetry-label">COMPLETED</span>
                             <div class="telemetry-value-row">
                                 <strong id="statCompletedRuns">0</strong>
-                                <span class="telemetry-sub">logged</span>
+                                <span class="telemetry-sub">runs</span>
                             </div>
                         </div>
                         <div class="telemetry-card telemetry-toggle-card">
                             <div>
-                                <span class="telemetry-label">AUTO-RUNNER</span>
-                                <strong class="telemetry-compact" id="autoRunnerStateText">Enabled</strong>
+                                <span class="telemetry-label">AUTO-RUN</span>
+                                <strong class="telemetry-compact" id="autoRunnerStateText">Armed</strong>
                             </div>
-                            <button class="switch-btn active" id="autoRunToggle" type="button" role="switch" aria-checked="true" aria-label="Automatically execute due tasks while workspace is open">
+                            <button class="switch-btn active" id="autoRunToggle" type="button" role="switch" aria-checked="true" aria-label="Auto-run due tasks">
                                 <span class="switch-thumb"></span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- ASYMMETRIC 2-PANE STUDIO: SPEC BUILDER (LEFT) + TIMELINE / CONSOLE / BLUEPRINTS (RIGHT) -->
                     <div class="scheduler-workbench">
                         <form class="routine-builder-card" id="routineForm" novalidate>
                             <div class="builder-card-head">
                                 <div>
-                                    <span class="builder-badge" id="builderFormBadge">NEW SPEC</span>
-                                    <h2 id="builderFormHeading">Configure Routine</h2>
+                                    <span class="builder-badge" id="builderFormBadge">NEW TASK</span>
+                                    <h2 id="builderFormHeading">Create Automation</h2>
                                 </div>
-                                <button class="builder-reset-btn" id="resetRoutineFormBtn" type="button" hidden>Cancel edit</button>
+                                <button class="builder-reset-btn" id="resetRoutineFormBtn" type="button" hidden>Cancel</button>
                             </div>
 
                             <div class="builder-field">
-                                <label for="routineTitleInput">Routine identifier</label>
-                                <input id="routineTitleInput" type="text" maxlength="100" placeholder="e.g. Morning Engineering &amp; AI Radar" required>
+                                <label for="routineTitleInput">Task name</label>
+                                <input id="routineTitleInput" type="text" maxlength="100" placeholder="e.g. Morning Tech Briefing" required>
                             </div>
 
                             <div class="builder-field">
-                                <label>Execution agent</label>
-                                <div class="segmented-pills" id="routineModeGroup" role="radiogroup" aria-label="Execution agent mode">
-                                    <button class="seg-pill active" type="button" data-mode="assistant" aria-pressed="true">✦ AI Assistant</button>
-                                    <button class="seg-pill" type="button" data-mode="web" aria-pressed="false">🌐 Web Pulse</button>
-                                    <button class="seg-pill" type="button" data-mode="think" aria-pressed="false">🧠 Deep Think</button>
-                                </div>
-                            </div>
-
-                            <div class="builder-field">
-                                <label>Trigger cadence</label>
+                                <label>Frequency</label>
                                 <div class="cadence-matrix" id="routineCadenceGroup" role="radiogroup" aria-label="Schedule cadence">
                                     <button class="cadence-chip active" type="button" data-cadence="daily">Daily</button>
                                     <button class="cadence-chip" type="button" data-cadence="weekdays">Weekdays</button>
                                     <button class="cadence-chip" type="button" data-cadence="weekly">Weekly</button>
-                                    <button class="cadence-chip" type="button" data-cadence="monthly">Monthly</button>
-                                    <button class="cadence-chip" type="button" data-cadence="once">One-time</button>
+                                    <button class="cadence-chip" type="button" data-cadence="once">Once</button>
                                 </div>
                             </div>
 
                             <div class="builder-field" id="routineWeekdaysWrap" hidden>
-                                <label>Active days</label>
+                                <label>Days</label>
                                 <div class="weekday-selector" id="weekdaySelector">
                                     <button class="day-pill active" type="button" data-day="1">Mon</button>
                                     <button class="day-pill" type="button" data-day="2">Tue</button>
@@ -550,105 +402,106 @@
                                 <label for="routineMonthDaySelect">Day of month</label>
                                 <select id="routineMonthDaySelect">
                                     <option value="1">1st of every month</option>
-                                    <option value="5">5th of every month</option>
-                                    <option value="10">10th of every month</option>
                                     <option value="15">15th of every month</option>
-                                    <option value="25">25th of every month</option>
-                                    <option value="28">28th of every month</option>
                                 </select>
                             </div>
 
                             <div class="builder-field" id="routineDateWrap" hidden>
-                                <label for="routineDateInput">Target date</label>
+                                <label for="routineDateInput">Date</label>
                                 <input id="routineDateInput" type="date">
                             </div>
 
-                            <div class="builder-row-split">
-                                <div class="builder-field">
-                                    <label for="routineTimeInput">Dispatch time</label>
-                                    <input id="routineTimeInput" type="time" value="08:30" required>
-                                </div>
-                                <div class="builder-field">
-                                    <label for="routineTagSelect">Track tag</label>
-                                    <select id="routineTagSelect">
-                                        <option value="ENGINEERING">Engineering</option>
-                                        <option value="DIGEST">News &amp; Digest</option>
-                                        <option value="STUDY">Study &amp; Recall</option>
-                                        <option value="STRATEGY">Planning &amp; Ops</option>
-                                        <option value="PERSONAL">Life &amp; Habits</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div class="time-presets" aria-label="Quick time presets">
-                                <button class="time-preset-chip" type="button" data-time="08:30">08:30 AM</button>
-                                <button class="time-preset-chip" type="button" data-time="13:00">01:00 PM</button>
-                                <button class="time-preset-chip" type="button" data-time="18:00">06:00 PM</button>
-                                <button class="time-preset-chip" type="button" data-time="21:30">09:30 PM</button>
+                            <div class="builder-field">
+                                <label for="routineTimeInput">Run time</label>
+                                <input id="routineTimeInput" type="time" value="08:30" required>
                             </div>
 
                             <div class="builder-field">
-                                <label for="routinePromptInput">Task prompt specification</label>
-                                <textarea id="routinePromptInput" rows="4" maxlength="3000" placeholder="Write exact instructions for Ayron to run at each scheduled trigger…" required></textarea>
+                                <label for="routinePromptInput">Instructions</label>
+                                <textarea id="routinePromptInput" rows="3" maxlength="3000" placeholder="What should Ayron do at this time?" required></textarea>
                             </div>
+
+                            <details class="clean-advanced-details">
+                                <summary>Advanced options</summary>
+                                <div class="clean-advanced-body">
+                                    <div class="builder-field">
+                                        <label>Agent mode</label>
+                                        <div class="segmented-pills" id="routineModeGroup" role="radiogroup" aria-label="Execution mode">
+                                            <button class="seg-pill active" type="button" data-mode="assistant" aria-pressed="true">AI Chat</button>
+                                            <button class="seg-pill" type="button" data-mode="web" aria-pressed="false">Web</button>
+                                            <button class="seg-pill" type="button" data-mode="think" aria-pressed="false">Think</button>
+                                            <button class="seg-pill" type="button" data-mode="gmail" aria-pressed="false">Gmail</button>
+                                        </div>
+                                    </div>
+                                    <label class="smart-checkbox-row" for="routineAutoCalendar">
+                                        <input id="routineAutoCalendar" type="checkbox" checked>
+                                        <span>Gmail mode: auto-add dated events to Calendar</span>
+                                    </label>
+                                    <div class="builder-field" hidden></div>
+                                    <div class="builder-field">
+                                        <label for="routineTagSelect">Category</label>
+                                        <select id="routineTagSelect">
+                                            <option value="ENGINEERING">Engineering</option>
+                                            <option value="DIGEST">Digest</option>
+                                            <option value="STUDY">Study</option>
+                                            <option value="STRATEGY">Planning</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </details>
 
                             <div class="builder-actions">
                                 <button class="deploy-routine-btn" id="saveRoutineBtn" type="submit">
-                                    <span id="saveRoutineBtnText">Deploy Routine</span>
+                                    <span id="saveRoutineBtnText">Save Task</span>
                                     <span>→</span>
                                 </button>
-                                <button class="dry-run-btn" id="dryRunRoutineBtn" type="button" title="Execute this specification right now without saving">
-                                    ▶ Test Run
+                                <button class="dry-run-btn" id="dryRunRoutineBtn" type="button" title="Run once right now">
+                                    Test
                                 </button>
                             </div>
                         </form>
 
                         <div class="scheduler-board-card">
                             <div class="board-toolbar">
-                                <div class="board-tabs" role="tablist" aria-label="Scheduler board views">
+                                <div class="board-tabs" role="tablist" aria-label="Automation views">
                                     <button class="board-tab active" type="button" role="tab" aria-selected="true" data-scheduler-tab="timeline">
-                                        Timeline Queue <span id="tabCountTimeline">0</span>
+                                        Tasks <span id="tabCountTimeline">0</span>
                                     </button>
                                     <button class="board-tab" type="button" role="tab" aria-selected="false" data-scheduler-tab="logs">
-                                        Execution Console <span id="tabCountLogs">0</span>
+                                        History <span id="tabCountLogs">0</span>
                                     </button>
                                     <button class="board-tab" type="button" role="tab" aria-selected="false" data-scheduler-tab="blueprints">
-                                        Spec Blueprints <span>8</span>
+                                        Templates
                                     </button>
                                 </div>
                                 <label class="board-search">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
-                                    <input id="routineSearchInput" type="search" placeholder="Filter routines or blueprints…" aria-label="Filter routines">
+                                    <input id="routineSearchInput" type="search" placeholder="Search…" aria-label="Filter tasks">
                                 </label>
                             </div>
 
-                            <!-- PANE 1: CHRONOLOGICAL TIMELINE -->
                             <div class="board-pane" id="schedulerPaneTimeline">
                                 <div class="timeline-list" id="routineTimelineList"></div>
                                 <div class="timeline-empty" id="routineTimelineEmpty">
-                                    <div class="timeline-empty-radar" aria-hidden="true">
-                                        <span></span><span></span>
-                                    </div>
-                                    <h3>Your execution timeline is clear</h3>
-                                    <p>Configure a custom routine on the left, or deploy a ready-made technical spec from <strong>Spec Blueprints</strong>.</p>
-                                    <button class="studio-secondary-btn" id="emptyExploreBlueprintsBtn" type="button">Browse Spec Blueprints →</button>
+                                    <div class="timeline-empty-radar" aria-hidden="true"><span></span></div>
+                                    <h3>No scheduled tasks yet</h3>
+                                    <p>Create a task on the left or pick a ready-made template.</p>
+                                    <button class="studio-secondary-btn" id="emptyExploreBlueprintsBtn" type="button">View Templates →</button>
                                 </div>
                             </div>
 
-                            <!-- PANE 2: LIVE EXECUTION CONSOLE / LOGS -->
                             <div class="board-pane" id="schedulerPaneLogs" hidden>
                                 <div class="logs-header-row">
-                                    <span>Latest automated &amp; manual routine dispatches</span>
-                                    <button class="builder-reset-btn" id="clearRoutineLogsBtn" type="button">Clear logs</button>
+                                    <span>Recent task outputs</span>
+                                    <button class="builder-reset-btn" id="clearRoutineLogsBtn" type="button">Clear</button>
                                 </div>
                                 <div class="execution-logs-list" id="routineLogsList"></div>
                                 <div class="timeline-empty" id="routineLogsEmpty">
-                                    <h3>No routine outputs logged yet</h3>
-                                    <p>Click <strong>▶ Run Now</strong> on any routine or wait for its scheduled trigger to view structured AI briefings here.</p>
+                                    <h3>No history yet</h3>
+                                    <p>Task outputs will appear here once executed.</p>
                                 </div>
                             </div>
 
-                            <!-- PANE 3: TECHNICAL SPEC BLUEPRINTS (Distinct Cron/Pipeline Matrix) -->
                             <div class="board-pane" id="schedulerPaneBlueprints" hidden>
                                 <div class="blueprints-matrix" id="routineBlueprintsGrid"></div>
                             </div>
@@ -657,19 +510,19 @@
                 </div>
             </section>
 
-            <!-- AI SMART TIMETABLE SCHEDULER STUDIO (GEMINI API + GOOGLE OAUTH + GOOGLE CALENDAR) -->
+            <!-- SMART TIMETABLE SCHEDULER -->
             <section class="scheduler-studio smart-scheduler-studio" id="smartSchedulerSection" aria-labelledby="smartSchedulerHeading" hidden>
                 <div class="scheduler-scroll">
                     <div class="scheduler-header smart-header">
                         <div class="scheduler-title-block">
-                            <span class="studio-eyebrow">GEMINI AI + GOOGLE CALENDAR FREE-TIER ENGINE</span>
-                            <h1 id="smartSchedulerHeading">AI Smart Timetable Scheduler</h1>
-                            <p>Analyzes prompts, priorities, deadlines &amp; availability — routing around Google Calendar conflicts and auto-rescheduling unfinished tasks.</p>
+                            <span class="studio-eyebrow">GEMINI + GOOGLE CALENDAR</span>
+                            <h1 id="smartSchedulerHeading">Smart Timetable</h1>
+                            <p>Build a conflict-free schedule around your deadlines and Google Calendar.</p>
                         </div>
                         <div class="scheduler-header-actions smart-header-actions">
-                            <button class="studio-secondary-btn gemini-status-btn" id="geminiKeyStatusBtn" type="button" title="Configure Google AI Studio Gemini API key &amp; model">
+                            <button class="studio-secondary-btn gemini-status-btn" id="geminiKeyStatusBtn" type="button" title="Configure Gemini API key">
                                 <span class="status-dot" id="geminiStatusDot" aria-hidden="true"></span>
-                                <span id="geminiKeyStatusLabel">Gemini API Setup</span>
+                                <span id="geminiKeyStatusLabel">API Key</span>
                             </button>
                             <button class="gcal-oauth-btn" id="gcalConnectBtn" type="button">
                                 <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -678,280 +531,265 @@
                                     <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1-.75-4.59c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.55 2.56 10.78l7.97-6.19Z"/>
                                     <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.44-4.89 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/>
                                 </svg>
-                                <span id="gcalConnectLabel">Connect Google Calendar</span>
+                                <span id="gcalConnectLabel">Connect Calendar</span>
                             </button>
-                            <button class="studio-ghost-btn" id="gcalRefreshBtn" type="button" hidden title="Fetch latest Google Calendar events">
-                                <span>↻ Sync Calendar</span>
+                            <button class="studio-ghost-btn" id="gcalRefreshBtn" type="button" hidden title="Refresh Calendar">
+                                <span>↻ Sync</span>
                             </button>
-                            <button class="studio-ghost-btn danger-ghost" id="gcalDisconnectBtn" type="button" hidden title="Disconnect Google Calendar OAuth">
+                            <button class="studio-ghost-btn danger-ghost" id="gcalDisconnectBtn" type="button" hidden title="Disconnect Calendar">
                                 <span>Disconnect</span>
                             </button>
                             <button class="studio-ghost-btn" id="smartBackToChatBtn" type="button">
-                                <span>← Workspace Chat</span>
+                                <span>← Back to Chat</span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- COLLAPSIBLE GEMINI API KEY & MODEL CONFIG DRAWER -->
                     <div class="gemini-setup-drawer" id="geminiSetupDrawer" hidden>
                         <div class="gemini-drawer-copy">
                             <div>
-                                <span class="builder-badge">FREE-TIER GEMINI API</span>
-                                <h3>Google AI Studio Configuration</h3>
-                                <p>Create a free API key at <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">aistudio.google.com/api-keys ↗</a>. Uses free-tier Gemini models (<code>gemini-4-hydrogen</code>, <code>gemini-3.8-flash</code>, <code>gemini-3.5-flash-lite</code>) with automatic fallback.</p>
+                                <span class="builder-badge">GEMINI API</span>
+                                <h3>Google AI Studio Key</h3>
+                                <p>Get a free key at <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">aistudio.google.com ↗</a></p>
                             </div>
                             <button class="builder-reset-btn" id="closeGeminiDrawerBtn" type="button">Close</button>
                         </div>
                         <div class="gemini-drawer-controls">
                             <div class="builder-field">
-                                <label for="smartGeminiKeyInput">Gemini API Key (session or local .env)</label>
-                                <input id="smartGeminiKeyInput" type="password" autocomplete="off" placeholder="AIzaSy… (paste Google AI Studio key)">
+                                <label for="smartGeminiKeyInput">API Key</label>
+                                <input id="smartGeminiKeyInput" type="password" autocomplete="off" placeholder="AIzaSy…">
                             </div>
                             <div class="builder-field">
-                                <label for="smartGeminiModelSelect">Free-Tier Gemini Model</label>
+                                <label for="smartGeminiModelSelect">Model</label>
                                 <select id="smartGeminiModelSelect">
-                                    <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash-Lite (Free Tier · Fastest &amp; Max Quota)</option>
-                                    <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Free Tier · Frontier)</option>
-                                    <option value="gemini-3.8-flash">Gemini 3.8 Flash (Free Tier · Balanced)</option>
+                                    <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash-Lite</option>
+                                    <option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
+                                    <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
                                 </select>
                             </div>
                             <div class="gemini-drawer-btns">
-                                <button class="deploy-routine-btn" id="saveGeminiKeyBtn" type="button">Save &amp; Activate Key</button>
-                                <button class="dry-run-btn" id="clearGeminiKeyBtn" type="button">Clear Session Key</button>
+                                <button class="deploy-routine-btn" id="saveGeminiKeyBtn" type="button">Save Key</button>
+                                <button class="dry-run-btn" id="clearGeminiKeyBtn" type="button">Clear</button>
                             </div>
                         </div>
                     </div>
 
-                    <!-- 4-METRIC SMART TELEMETRY BAR -->
                     <div class="telemetry-grid">
                         <div class="telemetry-card">
-                            <span class="telemetry-label">GOOGLE CALENDAR</span>
+                            <span class="telemetry-label">CALENDAR</span>
                             <div class="telemetry-value-row">
-                                <strong id="smartStatCalendar" class="telemetry-compact">Not Linked</strong>
+                                <strong id="smartStatCalendar" class="telemetry-compact">Offline</strong>
                                 <span class="telemetry-chip" id="smartStatConflictsChip">0 busy</span>
                             </div>
                         </div>
                         <div class="telemetry-card">
-                            <span class="telemetry-label">OPTIMIZED SESSIONS</span>
+                            <span class="telemetry-label">SESSIONS</span>
                             <div class="telemetry-value-row">
                                 <strong id="smartStatBlocks">0</strong>
-                                <span class="telemetry-sub" id="smartStatHours">0h scheduled</span>
+                                <span class="telemetry-sub" id="smartStatHours">0h</span>
                             </div>
                         </div>
                         <div class="telemetry-card">
-                            <span class="telemetry-label">UNFINISHED / OVERDUE</span>
+                            <span class="telemetry-label">OVERDUE</span>
                             <div class="telemetry-value-row">
                                 <strong id="smartStatUnfinished">0</strong>
-                                <button class="mini-reschedule-pill" id="rescheduleUnfinishedBtn" type="button" title="Automatically move unfinished tasks to conflict-free slots">↻ Reschedule</button>
+                                <button class="mini-reschedule-pill" id="rescheduleUnfinishedBtn" type="button">↻ Fix</button>
                             </div>
                         </div>
                         <div class="telemetry-card telemetry-toggle-card">
                             <div>
-                                <span class="telemetry-label">AUTO-RESCHEDULE</span>
+                                <span class="telemetry-label">AUTO-SHIFT</span>
                                 <strong class="telemetry-compact" id="autoRescheduleStateText">Armed</strong>
                             </div>
-                            <button class="switch-btn active" id="autoRescheduleToggle" type="button" role="switch" aria-checked="true" aria-label="Automatically reschedule overdue unfinished tasks">
+                            <button class="switch-btn active" id="autoRescheduleToggle" type="button" role="switch" aria-checked="true" aria-label="Auto-reschedule unfinished tasks">
                                 <span class="switch-thumb"></span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- 2-PANE SMART SCHEDULER WORKBENCH -->
                     <div class="scheduler-workbench smart-workbench">
-                        <!-- LEFT PANE: NATURAL LANGUAGE PROMPT + AVAILABILITY + TASK BACKLOG -->
                         <div class="routine-builder-card smart-left-card">
                             <div class="builder-card-head">
                                 <div>
-                                    <span class="builder-badge">NATURAL LANGUAGE + QUEUE</span>
-                                    <h2>Tasks, Priorities &amp; Availability</h2>
+                                    <span class="builder-badge">PLANNER</span>
+                                    <h2>Your Tasks</h2>
                                 </div>
-                                <button class="builder-reset-btn" id="smartSampleClearBtn" type="button">Reset input</button>
+                                <button class="builder-reset-btn" id="smartSampleClearBtn" type="button">Clear</button>
                             </div>
 
                             <div class="builder-field">
-                                <label for="smartPromptInput">Tell Gemini what you need to accomplish</label>
-                                <textarea id="smartPromptInput" rows="4" maxlength="4500" placeholder="e.g. Finish ML project report (3 hours, urgent, due Friday 5 PM), study Operating Systems for 2 hours (high priority, mornings), prepare sprint demo slides (90 mins, before Thursday), and do a 45-min evening workout 3 times this week…"></textarea>
-                            </div>
-
-                            <div class="smart-sample-chips" aria-label="Sample scheduling prompts">
-                                <button class="time-preset-chip smart-sample-btn" type="button" data-sample="exam">🎓 Exam + Project Sprint</button>
-                                <button class="time-preset-chip smart-sample-btn" type="button" data-sample="dev">💻 Engineering Workday</button>
-                                <button class="time-preset-chip smart-sample-btn" type="button" data-sample="balance">⚖ Deep Work + Fitness</button>
+                                <label for="smartPromptInput">What do you need to get done?</label>
+                                <textarea id="smartPromptInput" rows="4" maxlength="4500" placeholder="e.g. Finish ML report (3h, due Friday), revise OS (2h, mornings), 45m evening workout…"></textarea>
                             </div>
 
                             <div class="builder-field">
-                                <label>Timetable horizon</label>
+                                <label>View range</label>
                                 <div class="segmented-pills two-col-pills" id="smartHorizonGroup" role="radiogroup" aria-label="Planning horizon">
-                                    <button class="seg-pill active" type="button" data-horizon="weekly" aria-pressed="true">🗓 Weekly (7 Days)</button>
-                                    <button class="seg-pill" type="button" data-horizon="daily" aria-pressed="false">☀ Daily (1 Day)</button>
+                                    <button class="seg-pill active" type="button" data-horizon="weekly" aria-pressed="true">7-Day Week</button>
+                                    <button class="seg-pill" type="button" data-horizon="daily" aria-pressed="false">Today Only</button>
                                 </div>
                             </div>
 
-                            <div class="builder-row-split">
-                                <div class="builder-field">
-                                    <label for="smartStartDateInput">Start date</label>
-                                    <input id="smartStartDateInput" type="date">
+                            <details class="clean-advanced-details">
+                                <summary>Hours &amp; break preferences</summary>
+                                <div class="clean-advanced-body">
+                                    <div class="builder-row-split">
+                                        <div class="builder-field">
+                                            <label for="smartStartDateInput">Start date</label>
+                                            <input id="smartStartDateInput" type="date">
+                                        </div>
+                                        <div class="builder-field">
+                                            <label for="smartMaxBlockSelect">Focus block</label>
+                                            <select id="smartMaxBlockSelect">
+                                                <option value="60">60 mins</option>
+                                                <option value="90" selected>90 mins</option>
+                                                <option value="120">120 mins</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="builder-row-split">
+                                        <div class="builder-field">
+                                            <label for="smartWorkStartInput">Start hour</label>
+                                            <input id="smartWorkStartInput" type="time" value="09:00">
+                                        </div>
+                                        <div class="builder-field">
+                                            <label for="smartWorkEndInput">End hour</label>
+                                            <input id="smartWorkEndInput" type="time" value="21:00">
+                                        </div>
+                                    </div>
+                                    <div class="builder-row-split">
+                                        <div class="builder-field">
+                                            <label for="smartBreakWindowSelect">Lunch break</label>
+                                            <select id="smartBreakWindowSelect">
+                                                <option value="13:00-14:00" selected>1:00 – 2:00 PM</option>
+                                                <option value="12:30-13:30">12:30 – 1:30 PM</option>
+                                                <option value="none">None</option>
+                                            </select>
+                                        </div>
+                                        <div class="builder-field">
+                                            <label for="smartBufferSelect">Buffer</label>
+                                            <select id="smartBufferSelect">
+                                                <option value="5">5 mins</option>
+                                                <option value="10" selected>10 mins</option>
+                                                <option value="15">15 mins</option>
+                                            </select>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div class="builder-field">
-                                    <label for="smartMaxBlockSelect">Max focus block</label>
-                                    <select id="smartMaxBlockSelect">
-                                        <option value="60">60 mins (Pomodoro+)</option>
-                                        <option value="90" selected>90 mins (Deep Work)</option>
-                                        <option value="120">120 mins (Extended)</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div class="builder-row-split">
-                                <div class="builder-field">
-                                    <label for="smartWorkStartInput">Available from</label>
-                                    <input id="smartWorkStartInput" type="time" value="09:00">
-                                </div>
-                                <div class="builder-field">
-                                    <label for="smartWorkEndInput">Available until</label>
-                                    <input id="smartWorkEndInput" type="time" value="21:00">
-                                </div>
-                            </div>
-
-                            <div class="builder-row-split">
-                                <div class="builder-field">
-                                    <label for="smartBreakWindowSelect">Protected break / lunch</label>
-                                    <select id="smartBreakWindowSelect">
-                                        <option value="13:00-14:00" selected>1:00 PM – 2:00 PM</option>
-                                        <option value="12:30-13:30">12:30 PM – 1:30 PM</option>
-                                        <option value="none">No fixed break</option>
-                                    </select>
-                                </div>
-                                <div class="builder-field">
-                                    <label for="smartBufferSelect">Conflict buffer</label>
-                                    <select id="smartBufferSelect">
-                                        <option value="5">5 min buffer</option>
-                                        <option value="10" selected>10 min buffer</option>
-                                        <option value="15">15 min buffer</option>
-                                        <option value="30">30 min buffer</option>
-                                    </select>
-                                </div>
-                            </div>
+                            </details>
 
                             <label class="smart-checkbox-row" for="smartAutoSyncCheck">
                                 <input id="smartAutoSyncCheck" type="checkbox">
-                                <span>Automatically push optimized schedule to Google Calendar</span>
+                                <span>Auto-sync to Google Calendar</span>
                             </label>
 
                             <div class="builder-actions smart-primary-actions">
                                 <button class="deploy-routine-btn" id="generateSmartScheduleBtn" type="button">
-                                    <span id="generateSmartScheduleLabel">⚡ Optimize Timetable</span>
+                                    <span id="generateSmartScheduleLabel">Build Timetable</span>
                                 </button>
-                                <button class="dry-run-btn" id="extractTasksOnlyBtn" type="button" title="Extract structured tasks from prompt into backlog before scheduling">
-                                    ✦ Parse Tasks
+                                <button class="dry-run-btn" id="extractTasksOnlyBtn" type="button" title="Extract tasks only">
+                                    Parse
                                 </button>
                             </div>
 
-                            <!-- STRUCTURED TASK QUEUE / MANUAL QUICK-ADD -->
                             <div class="smart-backlog-section">
                                 <div class="smart-backlog-head">
-                                    <span>TASK QUEUE (<strong id="smartBacklogCount">0</strong>)</span>
-                                    <button class="builder-reset-btn" id="toggleManualTaskFormBtn" type="button">+ Add Task</button>
+                                    <span>QUEUE (<strong id="smartBacklogCount">0</strong>)</span>
+                                    <button class="builder-reset-btn" id="toggleManualTaskFormBtn" type="button">+ Add</button>
                                 </div>
 
                                 <div class="manual-task-box" id="manualTaskFormBox" hidden>
-                                    <input id="manualTaskTitle" type="text" maxlength="140" placeholder="Task title (e.g. Review PRs)">
+                                    <input id="manualTaskTitle" type="text" maxlength="140" placeholder="Task title">
                                     <div class="builder-row-split">
                                         <select id="manualTaskPriority" aria-label="Task priority">
-                                            <option value="critical">🔴 Critical Priority</option>
-                                            <option value="high" selected>🟠 High Priority</option>
-                                            <option value="medium">🔵 Medium Priority</option>
-                                            <option value="low">🟢 Low Priority</option>
+                                            <option value="critical">Critical</option>
+                                            <option value="high" selected>High</option>
+                                            <option value="medium">Medium</option>
+                                            <option value="low">Low</option>
                                         </select>
-                                        <input id="manualTaskMinutes" type="number" min="15" max="480" step="15" value="60" placeholder="Minutes" aria-label="Duration minutes">
+                                        <input id="manualTaskMinutes" type="number" min="15" max="480" step="15" value="60" placeholder="Mins" aria-label="Duration minutes">
                                     </div>
                                     <div class="builder-row-split">
                                         <input id="manualTaskDeadline" type="datetime-local" aria-label="Task deadline">
-                                        <select id="manualTaskWindow" aria-label="Preferred time window">
+                                        <select id="manualTaskWindow" aria-label="Preferred time">
                                             <option value="any">Any time</option>
-                                            <option value="morning">Morning focus</option>
+                                            <option value="morning">Morning</option>
                                             <option value="afternoon">Afternoon</option>
                                             <option value="evening">Evening</option>
                                         </select>
                                     </div>
-                                    <button class="bp-btn primary" id="addManualTaskBtn" type="button">Add to Queue →</button>
+                                    <button class="bp-btn primary" id="addManualTaskBtn" type="button">Add Task →</button>
                                 </div>
 
                                 <div class="smart-backlog-list" id="smartBacklogList"></div>
                             </div>
                         </div>
 
-                        <!-- RIGHT PANE: VISUAL WEEKLY / DAILY TIMETABLE + GCAL SYNC + RESCHEDULER -->
                         <div class="scheduler-board-card smart-board-card">
                             <div class="board-toolbar smart-board-toolbar">
                                 <div class="board-tabs" role="tablist" aria-label="Smart Timetable views">
                                     <button class="board-tab active" type="button" role="tab" aria-selected="true" data-smart-tab="weekly">
-                                        Weekly Grid <span id="smartTabWeeklyCount">7d</span>
+                                        Week <span id="smartTabWeeklyCount">7d</span>
                                     </button>
                                     <button class="board-tab" type="button" role="tab" aria-selected="false" data-smart-tab="daily">
-                                        Daily Agenda <span id="smartTabDailyCount">0</span>
+                                        Day <span id="smartTabDailyCount">0</span>
                                     </button>
                                     <button class="board-tab" type="button" role="tab" aria-selected="false" data-smart-tab="gcal">
-                                        Calendar Events <span id="smartTabGcalCount">0</span>
+                                        Calendar <span id="smartTabGcalCount">0</span>
                                     </button>
                                 </div>
 
                                 <div class="smart-board-actions">
-                                    <button class="tl-btn run-now" id="syncToGcalBtn" type="button" title="Batch-schedule all blocks onto Google Calendar">
-                                        📅 Push to Google Calendar
+                                    <button class="tl-btn run-now" id="syncToGcalBtn" type="button">
+                                        Sync Calendar
                                     </button>
-                                    <button class="tl-btn" id="rebalanceAllBtn" type="button" title="Re-optimize all pending &amp; unfinished tasks from current time">
-                                        ↻ Rebalance Unfinished
+                                    <button class="tl-btn" id="rebalanceAllBtn" type="button">
+                                        Rebalance
                                     </button>
-                                    <button class="tl-btn" id="exportSmartIcsBtn" type="button" title="Export optimized timetable as .ICS file">
-                                        ⬇ .ICS
+                                    <button class="tl-btn" id="exportSmartIcsBtn" type="button">
+                                        .ICS
                                     </button>
-                                    <button class="tl-btn danger" id="clearSmartScheduleBtn" type="button" title="Clear local schedule">
+                                    <button class="tl-btn danger" id="clearSmartScheduleBtn" type="button">
                                         Clear
                                     </button>
                                 </div>
                             </div>
 
-                            <!-- AI STRATEGY & WARNINGS BANNER -->
                             <div class="smart-strategy-banner" id="smartStrategyBanner" hidden>
                                 <div class="strategy-top">
-                                    <span class="builder-badge" id="smartModelUsedBadge">GEMINI 4 HYDROGEN</span>
+                                    <span class="builder-badge" id="smartModelUsedBadge">GEMINI</span>
                                     <span class="strategy-meta" id="smartUtilizationMeta"></span>
                                 </div>
                                 <p id="smartStrategySummaryText"></p>
                                 <ul class="smart-warnings-list" id="smartWarningsList" hidden></ul>
                             </div>
 
-                            <!-- VIEW 1: 7-DAY VISUAL WEEKLY TIMETABLE GRID -->
                             <div class="board-pane smart-pane" id="smartPaneWeekly">
                                 <div class="weekly-legend">
-                                    <span class="legend-item"><i class="dot gcal"></i> Google Calendar Busy</span>
+                                    <span class="legend-item"><i class="dot gcal"></i> Busy</span>
                                     <span class="legend-item"><i class="dot critical"></i> Critical</span>
                                     <span class="legend-item"><i class="dot high"></i> High</span>
                                     <span class="legend-item"><i class="dot medium"></i> Medium</span>
                                     <span class="legend-item"><i class="dot low"></i> Low</span>
-                                    <span class="legend-item"><i class="dot done"></i> Completed</span>
                                 </div>
                                 <div class="weekly-grid-scroll">
                                     <div class="weekly-timetable-grid" id="weeklyTimetableGrid"></div>
                                 </div>
                                 <div class="timeline-empty" id="smartEmptyState">
-                                    <div class="timeline-empty-radar" aria-hidden="true"><span></span><span></span></div>
-                                    <h3>Ready to build your conflict-free timetable</h3>
-                                    <p>Enter your tasks &amp; deadlines in natural language on the left (or pick a sample prompt), optionally connect <strong>Google Calendar</strong>, and click <strong>⚡ Optimize Timetable</strong>.</p>
+                                    <div class="timeline-empty-radar" aria-hidden="true"><span></span></div>
+                                    <h3>Your timetable is empty</h3>
+                                    <p>Describe your tasks on the left and click <strong>Build Timetable</strong>.</p>
                                 </div>
                             </div>
 
-                            <!-- VIEW 2: DAILY DETAILED AGENDA & COMPLETION / RESCHEDULE CONTROLS -->
                             <div class="board-pane smart-pane" id="smartPaneDaily" hidden>
                                 <div class="daily-day-picker" id="dailyDayPicker"></div>
                                 <div class="timeline-list smart-daily-list" id="smartDailyTimeline"></div>
                             </div>
 
-                            <!-- VIEW 3: LIVE GOOGLE CALENDAR EVENTS & CONFLICT RADAR -->
                             <div class="board-pane smart-pane" id="smartPaneGcal" hidden>
                                 <div class="logs-header-row">
-                                    <span id="gcalEventsHeaderLabel">Connect Google Calendar to inspect live meetings, classes, and synced AI tasks.</span>
+                                    <span id="gcalEventsHeaderLabel">Connect Google Calendar to view your upcoming events.</span>
                                 </div>
                                 <div class="execution-logs-list" id="gcalEventsList"></div>
                             </div>
@@ -962,89 +800,56 @@
         </main>
     </div>
 
+    <!-- FOCUSED 6-TOOL SUITE -->
     <section class="tools-overlay" id="toolsSection" aria-hidden="true" aria-labelledby="toolsHeading">
         <div class="tools-dialog">
             <header class="modules-topbar">
                 <button class="modules-back" id="closeToolsBtn" type="button">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-                    <span>Back to studio</span>
+                    <span>Back</span>
                 </button>
-                <span class="modules-breadcrumb">Ayron <span>/</span> Capability Modules</span>
-                <span class="modules-count"><span id="moduleCount">12</span> modules</span>
+                <span class="modules-breadcrumb">AYRON <span>/</span> TOOLS</span>
+                <span class="modules-count"><span id="moduleCount">6</span> tools</span>
             </header>
             <div class="modules-content">
                 <div class="tools-dialog-header">
                     <div class="modules-intro">
-                        <span class="eyebrow">MODULAR AGENT SUITE</span>
-                        <h1 id="toolsHeading">Specialized engines,<br><span>ready on demand.</span></h1>
-                        <p>Launch dedicated workflows for code review, document intelligence, autonomous scheduling, and study mastery.</p>
-                    </div>
-                </div>
-                <div class="module-toolbar">
-                    <div class="module-filters" role="group" aria-label="Filter modules">
-                        <button class="module-filter active" type="button" data-category="all" aria-pressed="true">All modules <span>12</span></button>
-                        <button class="module-filter" type="button" data-category="work" aria-pressed="false">Work &amp; Dev</button>
-                        <button class="module-filter" type="button" data-category="writing" aria-pressed="false">Writing</button>
-                        <button class="module-filter" type="button" data-category="study" aria-pressed="false">Study</button>
-                        <button class="module-filter" type="button" data-category="documents" aria-pressed="false">Documents</button>
+                        <span class="eyebrow">FOCUSED UTILITIES</span>
+                        <h1 id="toolsHeading">Essential AI Tools</h1>
+                        <p>Pick a specific tool to analyze files, review code, or study faster.</p>
                     </div>
                     <label class="module-search">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
-                        <input id="moduleSearchInput" type="search" placeholder="Find a module…" aria-label="Find a module">
-                        <kbd>/</kbd>
+                        <input id="moduleSearchInput" type="search" placeholder="Search tools…" aria-label="Search tools">
                     </label>
                 </div>
                 <div class="tools-grid" id="toolsGrid">
-                    <button class="tool-card featured-module" type="button" data-tool="smart-scheduler" data-category="work study" data-search="smart scheduler timetable gemini google calendar oauth conflict reschedule tasks deadlines priorities">
-                        <span class="tool-card-top"><span class="tool-card-icon">📅</span><span class="tool-open" aria-hidden="true">↗</span></span>
-                        <strong>AI Smart Timetable</strong><small>Optimize daily/weekly schedules with Gemini API, sync Google Calendar conflicts, and auto-reschedule unfinished tasks.</small><span class="tool-card-category">GEMINI + CALENDAR</span>
+                    <button class="tool-card featured-module" type="button" data-tool="pdf" data-category="documents" data-search="pdf chat document ask questions">
+                        <span class="tool-card-top"><span class="tool-card-icon">PDF</span><span class="tool-open" aria-hidden="true">↗</span></span>
+                        <strong>PDF Q&amp;A</strong><small>Upload any PDF document and ask direct questions.</small><span class="tool-card-category">DOCUMENTS</span>
                     </button>
-                    <button class="tool-card featured-module" type="button" data-tool="scheduler" data-category="work study" data-search="schedule task automation cron routine reminder digest briefing">
-                        <span class="tool-card-top"><span class="tool-card-icon">⏱</span><span class="tool-open" aria-hidden="true">↗</span></span>
-                        <strong>Routine &amp; Task Studio</strong><small>Deploy recurring daily, weekly, or one-time AI briefings and automated workflows.</small><span class="tool-card-category">AUTOMATION</span>
-                    </button>
-                    <button class="tool-card" type="button" data-tool="chat" data-category="work" data-search="ai chat assistant conversation voice weather cricket time date">
-                        <span class="tool-card-top"><span class="tool-card-icon">✳</span><span class="tool-open" aria-hidden="true">↗</span></span>
-                        <strong>AI Command Chat</strong><small>Conversational workspace for architecture, questions, voice, and live weather.</small><span class="tool-card-category">ASSISTANT</span>
-                    </button>
-                    <button class="tool-card" type="button" data-tool="resume" data-category="work documents" data-search="resume analyzer cv pdf career">
-                        <span class="tool-card-top"><span class="tool-card-icon">▤</span><span class="tool-open" aria-hidden="true">↗</span></span>
-                        <strong>Resume Analyzer</strong><small>Get clear, actionable ATS and impact feedback on your resume PDF.</small><span class="tool-card-category">CAREER</span>
+                    <button class="tool-card featured-module" type="button" data-tool="code" data-category="work" data-search="code reviewer review programming bugs">
+                        <span class="tool-card-top"><span class="tool-card-icon">{ }</span><span class="tool-open" aria-hidden="true">↗</span></span>
+                        <strong>Code Reviewer</strong><small>Spot bugs, security issues, and clean refactors.</small><span class="tool-card-category">ENGINEERING</span>
                     </button>
                     <button class="tool-card" type="button" data-tool="notes" data-category="study writing" data-search="notes summarize summary study">
-                        <span class="tool-card-top"><span class="tool-card-icon">▧</span><span class="tool-open" aria-hidden="true">↗</span></span>
-                        <strong>Notes Summarizer</strong><small>Distill dense notes into structured, high-retention bullet points.</small><span class="tool-card-category">STUDY</span>
-                    </button>
-                    <button class="tool-card" type="button" data-tool="code" data-category="work" data-search="code reviewer review programming bugs">
-                        <span class="tool-card-top"><span class="tool-card-icon">{ }</span><span class="tool-open" aria-hidden="true">↗</span></span>
-                        <strong>Code Reviewer</strong><small>Catch edge-case bugs, security flaws, and refactoring opportunities.</small><span class="tool-card-category">ENGINEERING</span>
-                    </button>
-                    <button class="tool-card" type="button" data-tool="email" data-category="work writing" data-search="email writer draft message">
-                        <span class="tool-card-top"><span class="tool-card-icon">✉</span><span class="tool-open" aria-hidden="true">↗</span></span>
-                        <strong>Email Composer</strong><small>Draft polished messages calibrated to your exact tone and context.</small><span class="tool-card-category">WRITING</span>
-                    </button>
-                    <button class="tool-card" type="button" data-tool="planner" data-category="study" data-search="study planner schedule plan learning">
-                        <span class="tool-card-top"><span class="tool-card-icon">▦</span><span class="tool-open" aria-hidden="true">↗</span></span>
-                        <strong>Study Sprint Planner</strong><small>Generate a realistic milestone roadmap around your exam or topic.</small><span class="tool-card-category">STUDY</span>
+                        <span class="tool-card-top"><span class="tool-card-icon">≡</span><span class="tool-open" aria-hidden="true">↗</span></span>
+                        <strong>Notes Summarizer</strong><small>Turn long notes into concise key takeaways.</small><span class="tool-card-category">STUDY</span>
                     </button>
                     <button class="tool-card" type="button" data-tool="quiz" data-category="study" data-search="quiz generator questions test">
                         <span class="tool-card-top"><span class="tool-card-icon">?</span><span class="tool-open" aria-hidden="true">↗</span></span>
-                        <strong>Quiz Generator</strong><small>Spin up interactive multiple-choice drills with instant grading.</small><span class="tool-card-category">STUDY</span>
+                        <strong>Quiz Generator</strong><small>Generate interactive practice questions on any topic.</small><span class="tool-card-category">STUDY</span>
                     </button>
-                    <button class="tool-card" type="button" data-tool="pdf" data-category="documents" data-search="pdf chat document ask questions">
-                        <span class="tool-card-top"><span class="tool-card-icon">▤</span><span class="tool-open" aria-hidden="true">↗</span></span>
-                        <strong>PDF Intelligence</strong><small>Upload any PDF paper or spec and ask grounded questions.</small><span class="tool-card-category">DOCUMENTS</span>
+                    <button class="tool-card" type="button" data-tool="resume" data-category="work documents" data-search="resume analyzer cv pdf career">
+                        <span class="tool-card-top"><span class="tool-card-icon">CV</span><span class="tool-open" aria-hidden="true">↗</span></span>
+                        <strong>Resume Review</strong><small>Get clear ATS and impact feedback on your resume PDF.</small><span class="tool-card-category">CAREER</span>
                     </button>
-                    <button class="tool-card" type="button" data-tool="translator" data-category="writing" data-search="translator translation languages">
-                        <span class="tool-card-top"><span class="tool-card-icon">文</span><span class="tool-open" aria-hidden="true">↗</span></span>
-                        <strong>Neural Translator</strong><small>Translate across languages while preserving nuance and register.</small><span class="tool-card-category">WRITING</span>
-                    </button>
-                    <button class="tool-card" type="button" data-tool="grammar" data-category="writing" data-search="grammar checker proofreading spelling">
-                        <span class="tool-card-top"><span class="tool-card-icon">Aa</span><span class="tool-open" aria-hidden="true">↗</span></span>
-                        <strong>Grammar &amp; Clarity</strong><small>Refine spelling, syntax, punctuation, and conciseness.</small><span class="tool-card-category">WRITING</span>
+                    <button class="tool-card" type="button" data-tool="email" data-category="work writing" data-search="email writer draft message">
+                        <span class="tool-card-top"><span class="tool-card-icon">@</span><span class="tool-open" aria-hidden="true">↗</span></span>
+                        <strong>Email Writer</strong><small>Draft clear, well-structured emails in seconds.</small><span class="tool-card-category">WRITING</span>
                     </button>
                 </div>
-                <p class="modules-empty" id="modulesEmpty" hidden>No modules found. Try another search or category.</p>
+                <p class="modules-empty" id="modulesEmpty" hidden>No matching tools found.</p>
             </div>
         </div>
     </section>
@@ -1052,11 +857,11 @@
     <div id="toolModalOverlay" class="tool-modal-overlay" aria-hidden="true">
         <div class="tool-modal" role="dialog" aria-modal="true" aria-labelledby="toolModalTitle">
             <div class="tool-modal-header">
-                <h3 id="toolModalTitle">Tool</h3>
-                <button id="toolModalClose" class="tool-modal-close" type="button" aria-label="Back to modules" title="Back to modules">
+                <button id="toolModalClose" class="tool-modal-close" type="button" aria-label="Close tool" title="Close tool">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-                    <span>All modules</span>
+                    <span>Back</span>
                 </button>
+                <h3 id="toolModalTitle">Tool</h3>
             </div>
             <div id="toolModalBody" class="tool-modal-body"></div>
         </div>
@@ -1066,5 +871,6 @@
     <script type="module" src="auth.js"></script>
     <script src="script.js"></script>
     <script src="smart_scheduler_ui.js"></script>
+    <script src="gmail_ui.js"></script>
 </body>
 </html>

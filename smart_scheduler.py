@@ -52,6 +52,8 @@ GOOGLE_CALENDAR_API_BASE = "https://www.googleapis.com/calendar/v3"
 GOOGLE_CALENDAR_SCOPES = [
     "https://www.googleapis.com/auth/calendar.events",
     "https://www.googleapis.com/auth/calendar.readonly",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.compose",
     "https://www.googleapis.com/auth/userinfo.email",
 ]
 
@@ -1041,11 +1043,12 @@ def load_user_calendar_tokens(uid: str, firestore_getter=None) -> Optional[Dict[
 
 def clear_user_calendar_tokens(uid: str, firestore_getter=None) -> None:
     existing = load_user_calendar_tokens(uid, firestore_getter)
-    if existing and existing.get("access_token"):
+    revoke_token = (existing or {}).get("refresh_token") or (existing or {}).get("access_token")
+    if revoke_token:
         try:
             requests.post(
                 GOOGLE_REVOKE_ENDPOINT,
-                params={"token": existing["access_token"]},
+                params={"token": revoke_token},
                 timeout=6,
             )
         except requests.RequestException:

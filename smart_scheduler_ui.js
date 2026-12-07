@@ -274,29 +274,33 @@
 
     function renderHeaderIntegrationStatus() {
         const geminiOk = isGeminiReady();
-        geminiStatusDot.classList.toggle("ready", geminiOk);
+        geminiStatusDot?.classList.toggle("ready", geminiOk);
         const modelLabel = (smartGeminiModelSelect.value || "gemini-4-hydrogen").replace("gemini-", "Gemini ");
-        geminiKeyStatusLabel.textContent = geminiOk ? `${modelLabel} · Ready` : "Set Gemini API Key";
+        if (geminiKeyStatusLabel) {
+            geminiKeyStatusLabel.textContent = geminiOk ? `${modelLabel} · Ready` : "API Key";
+        }
 
         const clientTok = getClientGcalToken();
         const calOk = isCalendarReady();
         const email = clientTok?.email || serverConfig.calendarEmail;
 
-        gcalConnectBtn.classList.toggle("connected", calOk);
-        gcalConnectLabel.textContent = calOk
-            ? `Calendar Linked${email ? ` (${email})` : ""}`
-            : "Connect Google Calendar";
-        gcalRefreshBtn.hidden = !calOk;
-        gcalDisconnectBtn.hidden = !calOk;
+        gcalConnectBtn?.classList.toggle("connected", calOk);
+        if (gcalConnectLabel) {
+            gcalConnectLabel.textContent = calOk
+                ? `Calendar Linked${email ? ` (${email})` : ""}`
+                : "Connect Calendar";
+        }
+        if (gcalRefreshBtn) gcalRefreshBtn.hidden = !calOk;
+        if (gcalDisconnectBtn) gcalDisconnectBtn.hidden = !calOk;
 
-        smartStatCalendar.textContent = calOk ? "Connected" : "Offline Mode";
+        if (smartStatCalendar) smartStatCalendar.textContent = calOk ? "Connected" : "Offline";
 
-        // Sync Home & Build topbar, composer pill, and Attach menu status
+        // Sync Home topbar, composer pill, and Attach menu status
         const topGcalBtn = el("#topGcalConnectBtn");
         const topGcalLabel = el("#topGcalConnectLabel");
         if (topGcalBtn && topGcalLabel) {
             topGcalBtn.classList.toggle("connected", calOk);
-            topGcalLabel.textContent = calOk ? "Calendar Connected" : "Connect Calendar";
+            topGcalLabel.textContent = calOk ? "Calendar Linked" : "Connect Calendar";
         }
 
         const compPill = el("#composerGcalPill");
@@ -316,8 +320,8 @@
         }
     }
 
-    async function handleConnectGoogleCalendar() {
-        if (isCalendarReady()) {
+    async function handleConnectGoogleCalendar(force) {
+        if (force !== true && isCalendarReady()) {
             await fetchLiveCalendarEvents(false);
             notify("Google Calendar synced.");
             return;
@@ -470,7 +474,7 @@
         } finally {
             isBusyWorking = false;
             extractTasksOnlyBtn.disabled = false;
-            extractTasksOnlyBtn.textContent = "✦ Parse Tasks";
+            extractTasksOnlyBtn.textContent = "Parse";
         }
     }
 
@@ -553,7 +557,7 @@
         } finally {
             isBusyWorking = false;
             generateSmartScheduleBtn.disabled = false;
-            generateSmartScheduleLabel.textContent = "⚡ Optimize Timetable";
+            generateSmartScheduleLabel.textContent = "Build Timetable";
         }
     }
 
@@ -611,7 +615,7 @@
             notify(err.message || "Google Calendar sync failed.");
         } finally {
             syncToGcalBtn.disabled = false;
-            syncToGcalBtn.textContent = "📅 Push to Google Calendar";
+            syncToGcalBtn.textContent = "Sync Calendar";
         }
     }
 
@@ -770,8 +774,8 @@
         smartStatUnfinished.textContent = String(overdue.length);
         smartStatConflictsChip.textContent = `${busyMeetings.length} busy`;
 
-        sidebarSmartBadge.textContent = pendingBlocks.length ? String(pendingBlocks.length) : "AI";
-        topSmartCount.textContent = String(pendingBlocks.length);
+        if (sidebarSmartBadge) sidebarSmartBadge.textContent = pendingBlocks.length ? String(pendingBlocks.length) : "AI";
+        if (topSmartCount) topSmartCount.textContent = String(pendingBlocks.length);
         smartTabDailyCount.textContent = String(state.scheduledBlocks.length);
         smartTabGcalCount.textContent = String(liveGcalEvents.length);
         smartTabWeeklyCount.textContent = state.horizon === "daily" ? "1d" : "7d";
@@ -1556,7 +1560,7 @@
         }
         renderHomeAttachments();
         if (homeAttachedImages.length > 0 && homeTextInput && !homeTextInput.value.trim()) {
-            homeTextInput.placeholder = "Image attached! Press Run to analyze & add this timetable/schedule to Google Calendar, or add instructions…";
+            homeTextInput.placeholder = "Image attached — press Send to sync with Google Calendar…";
             homeTextInput.focus();
         }
     }
@@ -1826,6 +1830,9 @@
         },
         openImagePicker: openHomeImagePicker,
         connectCalendar: handleConnectGoogleCalendar,
+        connectGoogle: () => handleConnectGoogleCalendar(true),
+        disconnectGoogle: handleDisconnectGoogleCalendar,
+        isConnected: isCalendarReady,
         shouldIntercept(rawMessage, activeMode) {
             if (homeAttachedImages.length > 0) return true;
             if (activeMode === "smart-schedule") return true;
@@ -1918,8 +1925,9 @@
                 responseText.textContent = data.reply || "";
                 conversationHistory.push(
                     { role: "user", content: displayUserText },
-                    { role: "assistant", content: data.reply || "" }
+                    { role: "assistant", content: replyMd }
                 );
+                window.ayronPersistChatTurn?.(displayUserText, replyMd, "calendar-agent");
                 chatThread.scrollTop = chatThread.scrollHeight;
             } catch (err) {
                 console.error("Home Calendar Agent error:", err);

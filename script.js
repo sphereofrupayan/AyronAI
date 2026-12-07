@@ -84,6 +84,9 @@ const routineLogsEmpty = document.querySelector("#routineLogsEmpty");
 const routineBlueprintsGrid = document.querySelector("#routineBlueprintsGrid");
 
 let conversationHistory = [];
+let chatSessions = [];
+let activeSessionId = null;
+let awaitingNewChat = false;
 let userLocation = { lat: null, lon: null };
 let isSending = false;
 let toastTimeout;
@@ -102,6 +105,18 @@ let selectedWeekdays = new Set([1, 3, 5]);
 let runningRoutineIds = new Set();
 
 const ROUTINE_BLUEPRINTS = [
+    {
+        id: "bp-gmail-watch",
+        title: "Gmail Smart Inbox Watch",
+        cronLabel: "MON–FRI · 09:00",
+        cadence: "weekdays",
+        time: "09:00",
+        mode: "gmail",
+        tag: "DIGEST",
+        autoCalendar: true,
+        summary: "Scan Gmail for interviews, deadlines, urgent mail and replies; auto-add dated events to Calendar.",
+        prompt: "Scan my inbox for important emails and add dated interviews, meetings and deadlines to Google Calendar."
+    },
     {
         id: "bp-eng-radar",
         title: "Engineering & AI Signal Pulse",
@@ -203,32 +218,256 @@ function getScopedKey(prefix) {
 }
 
 function getHistoryStorageKey() {
-    const userId = window.rushoAuth?.getUserId();
+    const userId = window.rushoAuth?.getUserId() || activeUserId;
     return userId ? `rushoBotHistory:${userId}` : null;
 }
 
-function getHistory() {
-    const storageKey = getHistoryStorageKey();
-    if (!storageKey) return [];
+function getPersistentChatStorageKey() {
+    const userId = window.rushoAuth?.getUserId() || activeUserId;
+    return userId ? `ayronPersistentSessions:${userId}` : null;
+}
+
+function makeClientSessionId() {
+    return `chat-${Math.floor(Date.now() / 1000)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function deriveChatTitle(text) {
+    const cleaned = String(text || "").replace(/\s+/g, " ").trim();
+    if (!cleaned) return "Conversation";
+    return cleaned.length <= 56 ? cleaned : `${cleaned.slice(0, 54).trim()}…`;
+}
+
+function loadLocalChatState() {
+    const key = getPersistentChatStorageKey();
+    if (!key) {
+        return { activeSessionId: null, awaitingNewChat: false, sessions: [] };
+    }
     try {
-        const history = JSON.parse(localStorage.getItem(storageKey) || "[]");
-        return Array.isArray(history) ? history.filter(item => typeof item === "string") : [];
+        const parsed = JSON.parse(localStorage.getItem(key) || "null");
+        if (parsed && Array.isArray(parsed.sessions)) {
+            return {
+                activeSessionId: parsed.activeSessionId || null,
+                awaitingNewChat: Boolean(parsed.awaitingNewChat),
+                sessions: parsed.sessions.filter(s => s && typeof s.id === "string" && Array.isArray(s.messages))
+            };
+        }
     } catch (error) {
-        console.error("Could not read recent conversations:", error);
-        return [];
+        console.error("Could not read persistent chat cache:", error);
+    }
+    return { activeSessionId: null, awaitingNewChat: false, sessions: [] };
+}
+
+function saveLocalChatState() {
+    const key = getPersistentChatStorageKey();
+    if (!key) return;
+    try {
+        localStorage.setItem(key, JSON.stringify({
+            activeSessionId,
+            awaitingNewChat,
+            sessions: chatSessions.slice(0, 30),
+            updatedAt: Date.now()
+        }));
+    } catch (error) {
+        console.error("Could not save persistent chat cache:", error);
     }
 }
 
-function saveHistory(items) {
-    const storageKey = getHistoryStorageKey();
-    if (!storageKey) return;
-    try {
-        localStorage.setItem(storageKey, JSON.stringify(items.slice(0, 30)));
-    } catch (error) {
-        console.error("Could not save recent conversations:", error);
-        showToast("Could not save this conversation to recents.");
+function ensureActiveClientSession(initialPrompt = "") {
+    if (activeSessionId) {
+        const existing = chatSessions.find(s => s.id === activeSessionId);
+        if (existing) {
+            awaitingNewChat = false;
+            return existing;
+        }
+    }
+    const now = Date.now();
+    const created = {
+        id: makeClientSessionId(),
+        title: deriveChatTitle(initialPrompt),
+        createdAt: now,
+        updatedAt: now,
+        messages: []
+    };
+    chatSessions.unshift(created);
+    activeSessionId = created.id;
+    awaitingNewChat = false;
+    saveLocalChatState();
+    return created;
+}
+
+function recordLocalSessionTurn(userMsg, assistantMsg, serverSessionId = null, serverTitle = null) {
+    const targetId = serverSessionId || activeSessionId || makeClientSessionId();
+    let session = chatSessions.find(s => s.id === targetId);
+    if (!session && activeSessionId && serverSessionId && activeSessionId !== serverSessionId) {
+        session = chatSessions.find(s => s.id === activeSessionId);
+        if (session) session.id = serverSessionId;
+    }
+    const now = Date.now();
+    if (!session) {
+        session = {
+            id: targetId,
+            title: serverTitle || deriveChatTitle(userMsg),
+            createdAt: now,
+            updatedAt: now,
+            messages: []
+        };
+        chatSessions.unshift(session);
+    }
+    if (!session.messages.length || session.title === "Conversation" || session.title === "New Conversation") {
+        session.title = serverTitle || deriveChatTitle(userMsg);
+    }
+    session.messages.push(
+        { role: "user", content: userMsg, ts: now },
+        { role: "assistant", content: assistantMsg, ts: now + 1 }
+    );
+    if (session.messages.length > 60) {
+        session.messages = session.messages.slice(-60);
+    }
+    session.updatedAt = now + 1;
+    activeSessionId = session.id;
+    awaitingNewChat = false;
+    chatSessions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    chatSessions = chatSessions.slice(0, 30);
+    saveLocalChatState();
+    renderHistory(document.querySelector("#historySearchInput")?.value || "");
+}
+
+function renderSessionIntoChatView(session) {
+    if (!session || !Array.isArray(session.messages) || session.messages.length === 0) {
+        return false;
+    }
+    chatThread.replaceChildren();
+    conversationHistory = [];
+    welcomeScreen.classList.add("hidden");
+    chatThread.classList.add("active");
+    mainPanel.classList.add("chat-active");
+    if (activeWorkspaceView === "chat") {
+        workspaceViewLabel.textContent = "Active Chat";
+    }
+
+    session.messages.forEach(turn => {
+        if (!turn || !turn.content) return;
+        if (turn.role === "user") {
+            appendMessage("user", turn.content, false);
+            conversationHistory.push({ role: "user", content: turn.content });
+        } else if (turn.role === "assistant") {
+            const bubble = appendMessage("assistant", "", false);
+            renderAssistantMarkdown(bubble.content, turn.content);
+            conversationHistory.push({ role: "assistant", content: turn.content });
+        }
+    });
+    if (conversationHistory.length > 24) {
+        conversationHistory = conversationHistory.slice(-24);
+    }
+    chatThread.scrollTop = chatThread.scrollHeight;
+    return true;
+}
+
+function openSavedSession(sessionId, notifyServer = true) {
+    const session = chatSessions.find(s => s.id === sessionId);
+    if (!session) return;
+    activeSessionId = session.id;
+    awaitingNewChat = false;
+    saveLocalChatState();
+    switchWorkspaceView("chat");
+    renderSessionIntoChatView(session);
+    renderHistory(document.querySelector("#historySearchInput")?.value || "");
+    setMobileSidebarOpen(false);
+    textInput.focus();
+
+    if (notifyServer && window.rushoAuth?.getUserId?.()) {
+        authenticatedFetch("/api/chat/session/select", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessionId: session.id })
+        }).catch(() => {});
     }
 }
+
+async function hydratePersistentChatForUser() {
+    if (!window.rushoAuth?.getUserId?.()) return;
+
+    // 1. Instant restore from local cache so there is zero blank flash
+    const cached = loadLocalChatState();
+    chatSessions = cached.sessions;
+    activeSessionId = cached.activeSessionId;
+    awaitingNewChat = cached.awaitingNewChat;
+
+    const resumeCached = () => {
+        if (!awaitingNewChat && chatSessions.length > 0) {
+            const target = chatSessions.find(s => s.id === activeSessionId) || chatSessions[0];
+            if (target && target.messages?.length > 0) {
+                activeSessionId = target.id;
+                renderSessionIntoChatView(target);
+            }
+        }
+        renderHistory(document.querySelector("#historySearchInput")?.value || "");
+    };
+    resumeCached();
+
+    // 2. Reconcile with server persistent store (Firestore + local server store)
+    try {
+        const resp = await authenticatedFetch("/api/chat/history");
+        if (!resp.ok) return;
+        const serverData = await resp.json();
+        const serverSessions = Array.isArray(serverData.sessions) ? serverData.sessions : [];
+
+        // Merge server sessions with any unsynced local sessions by ID
+        const byId = new Map();
+        chatSessions.forEach(s => byId.set(s.id, s));
+        serverSessions.forEach(srv => {
+            const loc = byId.get(srv.id);
+            if (!loc || (srv.messages?.length || 0) >= (loc.messages?.length || 0)) {
+                byId.set(srv.id, srv);
+            }
+        });
+        chatSessions = [...byId.values()]
+            .filter(s => Array.isArray(s.messages) && s.messages.length > 0)
+            .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+            .slice(0, 30);
+
+        if (!isSending) {
+            awaitingNewChat = Boolean(serverData.awaitingNewChat) && !mainPanel.classList.contains("chat-active");
+            if (!awaitingNewChat && chatSessions.length > 0) {
+                const targetId = serverData.activeSessionId || activeSessionId || chatSessions[0].id;
+                const target = chatSessions.find(s => s.id === targetId) || chatSessions[0];
+                if (target && target.messages?.length > 0) {
+                    activeSessionId = target.id;
+                    renderSessionIntoChatView(target);
+                }
+            }
+            saveLocalChatState();
+            renderHistory(document.querySelector("#historySearchInput")?.value || "");
+        }
+    } catch (err) {
+        console.debug("Persistent chat server sync deferred:", err);
+    }
+}
+
+window.ayronPersistChatTurn = async function persistExternalAgentTurn(userMessage, assistantReply, provider = "ayron-agent") {
+    if (!userMessage || !assistantReply) return;
+    const session = ensureActiveClientSession(userMessage);
+    recordLocalSessionTurn(userMessage, assistantReply, session.id, session.title);
+    try {
+        const resp = await authenticatedFetch("/api/chat/session/append", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                sessionId: session.id,
+                userMessage,
+                assistantReply,
+                provider
+            })
+        });
+        if (resp.ok) {
+            const data = await resp.json();
+            if (data.sessionId) activeSessionId = data.sessionId;
+            saveLocalChatState();
+        }
+    } catch (_) {
+        // Already persisted in local session cache
+    }
+};
 
 function getRoutines() {
     try {
@@ -278,15 +517,24 @@ function setAutoRunnerEnabled(enabled) {
 
 /* ======================== NAVIGATION & WORKSPACE VIEWS ======================== */
 function closeMoreMenu() {
+    if (!moreNavMenu || !moreNavBtn) return;
     moreNavMenu.hidden = true;
     moreNavBtn.setAttribute("aria-expanded", "false");
+}
+
+function setMobileSidebarOpen(open) {
+    const sidebar = document.querySelector(".sidebar");
+    const backdrop = document.querySelector("#sidebarBackdrop");
+    const isOpen = Boolean(open);
+    sidebar?.classList.toggle("mobile-open", isOpen);
+    if (backdrop) backdrop.hidden = !isOpen;
 }
 
 function switchWorkspaceView(view, options = {}) {
     activeWorkspaceView = view;
     closeMoreMenu();
     closeComposerTools();
-    document.querySelector(".sidebar")?.classList.remove("mobile-open");
+    setMobileSidebarOpen(false);
     const smartSection = document.querySelector("#smartSchedulerSection");
     const openSmartBtn = document.querySelector("#openSmartSchedulerBtn");
 
@@ -297,7 +545,7 @@ function switchWorkspaceView(view, options = {}) {
         newChatBtn.classList.remove("active");
         openSchedulerBtn.classList.remove("active");
         if (openSmartBtn) openSmartBtn.classList.add("active");
-        workspaceViewLabel.textContent = "Smart Timetable";
+        workspaceViewLabel.textContent = "Timetable";
         window.dispatchEvent(new CustomEvent("ayron-open-smart-scheduler", { detail: options }));
     } else if (view === "scheduler") {
         chatWorkspaceView.hidden = true;
@@ -306,7 +554,7 @@ function switchWorkspaceView(view, options = {}) {
         newChatBtn.classList.remove("active");
         if (openSmartBtn) openSmartBtn.classList.remove("active");
         openSchedulerBtn.classList.add("active");
-        workspaceViewLabel.textContent = "Routine Studio";
+        workspaceViewLabel.textContent = "Automations";
         if (options.tab) switchSchedulerTab(options.tab);
         if (options.prefillPrompt) {
             routinePromptInput.value = options.prefillPrompt;
@@ -326,43 +574,45 @@ function switchWorkspaceView(view, options = {}) {
         if (openSmartBtn) openSmartBtn.classList.remove("active");
         newChatBtn.classList.add("active");
         const hasMessages = chatThread.classList.contains("active");
-        workspaceViewLabel.textContent = hasMessages ? "Active Session" : "Home Studio";
+        workspaceViewLabel.textContent = hasMessages ? "Active Chat" : "Chat";
     }
 }
+window.switchWorkspaceView = switchWorkspaceView;
 
 function renderHistory(filter = "") {
-    const items = getHistory().filter(item => item.toLowerCase().includes(filter.toLowerCase()));
-    historyList.replaceChildren();
-    emptyHistory.hidden = items.length > 0;
-    emptyHistory.textContent = filter ? "No matching sessions." : "No recent sessions yet. Launch a prompt to begin.";
+    const q = (filter || "").trim().toLowerCase();
+    const visibleSessions = chatSessions.filter(sess => {
+        if (!sess || !Array.isArray(sess.messages) || sess.messages.length === 0) return false;
+        if (!q) return true;
+        const titleMatch = (sess.title || "").toLowerCase().includes(q);
+        const msgMatch = sess.messages.some(m => (m.content || "").toLowerCase().includes(q));
+        return titleMatch || msgMatch;
+    });
 
-    items.forEach(item => {
+    historyList.replaceChildren();
+    emptyHistory.hidden = visibleSessions.length > 0;
+    emptyHistory.textContent = q ? "No matching chats." : "No recent chats yet.";
+
+    visibleSessions.forEach(sess => {
         const li = document.createElement("li");
         const button = document.createElement("button");
-        button.className = "history-item";
+        const isCurrent = !awaitingNewChat && sess.id === activeSessionId && mainPanel.classList.contains("chat-active");
+        button.className = `history-item${isCurrent ? " active" : ""}`;
         button.type = "button";
-        button.title = item;
+        button.title = sess.title || "Conversation";
         const label = document.createElement("span");
-        label.textContent = item;
+        label.textContent = sess.title || "Conversation";
         button.appendChild(label);
         button.addEventListener("click", () => {
-            startNewChat();
-            setComposerMode("chat");
-            textInput.value = item;
-            sendMessage();
-            document.querySelector(".sidebar")?.classList.remove("mobile-open");
+            openSavedSession(sess.id, true);
         });
         li.appendChild(button);
         historyList.appendChild(li);
     });
 }
 
-function addToHistory(message) {
-    if (!message.trim()) return;
-    const items = getHistory().filter(item => item !== message);
-    items.unshift(message);
-    saveHistory(items);
-    renderHistory(document.querySelector("#historySearchInput").value);
+function addToHistory(_message) {
+    renderHistory(document.querySelector("#historySearchInput")?.value || "");
 }
 
 function showToast(message) {
@@ -616,6 +866,8 @@ function renderAssistantMarkdown(container, text) {
 }
 
 /* ======================== CONVERSATION & COMPOSER MODES ======================== */
+const DEFAULT_CHAT_PLACEHOLDER = "Ask anything, schedule an event, or paste a timetable image…";
+
 function setComposerMode(mode) {
     activeComposerMode = mode;
     document.querySelectorAll(".composer-mode-tab").forEach(tab => {
@@ -624,23 +876,70 @@ function setComposerMode(mode) {
         tab.setAttribute("aria-selected", String(isActive));
     });
 
-    inlineScheduleBar.hidden = mode !== "schedule";
+    if (inlineScheduleBar) inlineScheduleBar.hidden = mode !== "schedule";
     const placeholders = {
-        chat: "Describe an app architecture, ask a question, or spec a workflow for Ayron…",
-        "smart-schedule": "Describe your tasks, priorities, deadlines & availability — Gemini will build a conflict-free timetable…",
-        plan: "Describe what you want to build or solve — Ayron will generate a structured step-by-step plan first…",
-        schedule: "Describe what Ayron should run automatically (e.g. Summarize top AI & cloud engineering news)…",
-        "research-quick": "Enter a technical question or topic for cited multi-source research…"
+        chat: DEFAULT_CHAT_PLACEHOLDER,
+        "smart-schedule": "Describe your tasks and deadlines to build a conflict-free timetable…",
+        plan: "Describe what you want to build for a step-by-step plan…",
+        schedule: "Describe what Ayron should run automatically…",
+        "research-quick": "Enter a question or topic for live research…"
     };
     const buttonLabels = {
-        chat: "Run",
-        "smart-schedule": "Optimize",
+        chat: "Send",
+        "smart-schedule": "Build",
         plan: "Plan",
-        schedule: "Deploy",
-        "research-quick": "Research"
+        schedule: "Save",
+        "research-quick": "Search"
     };
     textInput.placeholder = placeholders[mode] || placeholders.chat;
-    sendBtnLabel.textContent = buttonLabels[mode] || "Run";
+    if (sendBtnLabel) sendBtnLabel.textContent = buttonLabels[mode] || "Send";
+}
+
+function replayWelcomeHandwriting() {
+    if (!welcomeScreen) return;
+    welcomeScreen.querySelectorAll(".hw-line, .hw-underline, .handwrite-sub").forEach(node => {
+        node.getAnimations?.().forEach(anim => {
+            anim.cancel();
+            anim.play();
+        });
+    });
+}
+
+function animateAssistantHandwrite(container, fullText) {
+    const prefersReduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (prefersReduced || !fullText) {
+        renderAssistantMarkdown(container, fullText);
+        return Promise.resolve();
+    }
+
+    return new Promise(resolve => {
+        container.replaceChildren();
+        const streamP = document.createElement("p");
+        const textNode = document.createTextNode("");
+        const penCaret = document.createElement("span");
+        penCaret.className = "hw-pen-cursor";
+        penCaret.setAttribute("aria-hidden", "true");
+        streamP.append(textNode, penCaret);
+        container.appendChild(streamP);
+
+        const totalLen = fullText.length;
+        const stepSize = Math.max(2, Math.ceil(totalLen / 55));
+        let cursor = 0;
+
+        const tick = () => {
+            cursor = Math.min(totalLen, cursor + stepSize);
+            textNode.nodeValue = fullText.slice(0, cursor);
+            chatThread.scrollTop = chatThread.scrollHeight;
+            if (cursor < totalLen) {
+                window.setTimeout(tick, 16);
+            } else {
+                renderAssistantMarkdown(container, fullText);
+                chatThread.scrollTop = chatThread.scrollHeight;
+                resolve();
+            }
+        };
+        tick();
+    });
 }
 
 function appendMessage(role, text, pending = false) {
@@ -648,7 +947,7 @@ function appendMessage(role, text, pending = false) {
     chatThread.classList.add("active");
     mainPanel.classList.add("chat-active");
     if (activeWorkspaceView === "chat") {
-        workspaceViewLabel.textContent = "Active Session";
+        workspaceViewLabel.textContent = "Active Chat";
     }
 
     const message = document.createElement("article");
@@ -675,17 +974,26 @@ function appendMessage(role, text, pending = false) {
     return { message, content };
 }
 
-function startNewChat() {
+function startNewChat(options = {}) {
+    const notifyServer = options.notifyServer !== false;
     conversationHistory = [];
+    activeSessionId = null;
+    awaitingNewChat = true;
     chatThread.replaceChildren();
     chatThread.classList.remove("active");
     mainPanel.classList.remove("chat-active");
     welcomeScreen.classList.remove("hidden");
+    replayWelcomeHandwriting();
     responseText.textContent = "";
     textInput.value = "";
+    saveLocalChatState();
     switchWorkspaceView("chat");
+    renderHistory(document.querySelector("#historySearchInput")?.value || "");
     resizeInput();
-    textInput.focus();
+
+    if (notifyServer && window.rushoAuth?.getUserId?.()) {
+        authenticatedFetch("/api/chat/session/new", { method: "POST" }).catch(() => {});
+    }
 }
 
 function resizeInput() {
@@ -717,7 +1025,7 @@ async function getLocation() {
     );
 }
 
-async function requestAssistant(message, forceThink = false) {
+async function requestAssistant(message, forceThink = false, sessionId = null) {
     const isCricketRequest = /\b(cricket score|match score|live score|score update|current score)\b/i.test(message);
     const endpoint = isCricketRequest ? "/cricket-score" : "/chat";
     const thinkEnabled = forceThink || document.querySelector("#thinkBtn").getAttribute("aria-pressed") === "true";
@@ -725,6 +1033,7 @@ async function requestAssistant(message, forceThink = false) {
         ? { message }
         : {
             message,
+            sessionId,
             history: conversationHistory.slice(0, -1),
             lat: userLocation.lat,
             lon: userLocation.lon,
@@ -740,7 +1049,12 @@ async function requestAssistant(message, forceThink = false) {
     if (!response.ok || data.error) {
         throw new Error(data.error || "The assistant could not answer right now.");
     }
-    return data.reply;
+    return {
+        reply: data.reply,
+        sessionId: data.sessionId || sessionId,
+        sessionTitle: data.sessionTitle || null,
+        isCricketRequest
+    };
 }
 
 function deriveRoutineTitle(promptText) {
@@ -828,19 +1142,26 @@ async function sendMessage(messageOverride) {
     sendBtn.disabled = true;
     textInput.value = "";
     resizeInput();
-    addToHistory(rawMessage);
+    const currentSession = ensureActiveClientSession(rawMessage);
     appendMessage("user", rawMessage);
     conversationHistory.push({ role: "user", content: effectivePrompt });
     const pending = appendMessage("assistant", isPlanMode ? "Mapping execution plan…" : "Thinking…", true);
 
     try {
-        const reply = await requestAssistant(effectivePrompt, isPlanMode);
+        const result = await requestAssistant(effectivePrompt, isPlanMode, currentSession.id);
+        const reply = result.reply;
         pending.content.classList.remove("message-status");
         const formattedReply = reply || "I couldn't generate a response. Please try again.";
-        renderAssistantMarkdown(pending.content, formattedReply);
+        await animateAssistantHandwrite(pending.content, formattedReply);
         responseText.textContent = reply || "";
         conversationHistory.push({ role: "assistant", content: reply || "" });
-        if (conversationHistory.length > 20) conversationHistory = conversationHistory.slice(-20);
+        if (conversationHistory.length > 24) conversationHistory = conversationHistory.slice(-24);
+
+        if (result.isCricketRequest) {
+            await window.ayronPersistChatTurn?.(rawMessage, formattedReply, "cricket-guard");
+        } else {
+            recordLocalSessionTurn(rawMessage, formattedReply, result.sessionId, result.sessionTitle);
+        }
     } catch (error) {
         console.error("Assistant request failed:", error);
         pending.content.classList.remove("message-status");
@@ -980,6 +1301,7 @@ function createAndStoreRoutine(spec) {
         onceDate: spec.onceDate || "",
         time: spec.time || "08:30",
         tag: spec.tag || "ENGINEERING",
+        autoCalendar: spec.autoCalendar !== false,
         enabled: true,
         nextRunAt,
         lastRunAt: null,
@@ -995,9 +1317,9 @@ function createAndStoreRoutine(spec) {
 
 function resetBuilderForm() {
     editingRoutineId = null;
-    builderFormBadge.textContent = "NEW SPEC";
-    builderFormHeading.textContent = "Configure Routine";
-    saveRoutineBtnText.textContent = "Deploy Routine";
+    builderFormBadge.textContent = "NEW TASK";
+    builderFormHeading.textContent = "Create Automation";
+    saveRoutineBtnText.textContent = "Save Task";
     resetRoutineFormBtn.hidden = true;
     routineTitleInput.value = "";
     routinePromptInput.value = "";
@@ -1006,6 +1328,8 @@ function resetBuilderForm() {
     const tomorrowIso = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     routineDateInput.value = tomorrowIso;
     routineMonthDaySelect.value = "1";
+    const autoCalBox = document.querySelector("#routineAutoCalendar");
+    if (autoCalBox) autoCalBox.checked = true;
     setBuilderMode("assistant");
     setBuilderCadence("daily");
     selectedWeekdays = new Set([1, 3, 5]);
@@ -1048,6 +1372,8 @@ function populateBuilderWithSpec(spec, isEditingExisting = false) {
     routinePromptInput.value = spec.prompt || "";
     routineTimeInput.value = spec.time || "08:30";
     routineTagSelect.value = spec.tag || "ENGINEERING";
+    const autoCalBoxEdit = document.querySelector("#routineAutoCalendar");
+    if (autoCalBoxEdit) autoCalBoxEdit.checked = spec.autoCalendar !== false;
     if (spec.onceDate) routineDateInput.value = spec.onceDate;
     if (spec.monthDay) routineMonthDaySelect.value = String(spec.monthDay);
 
@@ -1077,8 +1403,8 @@ function syncGlobalRoutineBadges() {
         .sort((a, b) => (a.nextRunAt || Infinity) - (b.nextRunAt || Infinity));
 
     const activeCount = activeRoutines.length;
-    sidebarTaskBadge.textContent = String(activeCount);
-    topScheduleCount.textContent = String(activeCount);
+    if (sidebarTaskBadge) sidebarTaskBadge.textContent = String(activeCount);
+    if (topScheduleCount) topScheduleCount.textContent = String(activeCount);
     statActiveCount.textContent = String(activeCount);
 
     const logs = getRoutineLogs();
@@ -1176,17 +1502,34 @@ async function executeRoutine(routine, trigger = "manual") {
     }
 
     try {
-        const response = await authenticatedFetch("/api/scheduled-task/run", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                title: routine.title,
-                prompt: routine.prompt,
-                mode: routine.mode,
-                cadenceLabel: formatCadenceSpec(routine)
-            })
-        });
+        let response;
+        if (routine.mode === "gmail") {
+            response = await authenticatedFetch("/api/gmail/scan", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    autoAddCalendar: routine.autoCalendar !== false && trigger !== "dry-run",
+                    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                    utcOffsetMinutes: -new Date().getTimezoneOffset()
+                })
+            });
+        } else {
+            response = await authenticatedFetch("/api/scheduled-task/run", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    title: routine.title,
+                    prompt: routine.prompt,
+                    mode: routine.mode,
+                    cadenceLabel: formatCadenceSpec(routine)
+                })
+            });
+        }
         const data = await response.json();
+        if (routine.mode === "gmail" && response.ok) {
+            data.reply = data.summary;
+            window.ayronGmail?.refresh?.();
+        }
         if (!response.ok || data.error) {
             throw new Error(data.error || "Routine execution failed.");
         }
@@ -1261,7 +1604,8 @@ function renderTimelineList() {
     const modeNames = {
         assistant: "AI ASSISTANT",
         web: "WEB PULSE",
-        think: "DEEP THINK"
+        think: "DEEP THINK",
+        gmail: "GMAIL WATCH"
     };
 
     routines.forEach(routine => {
@@ -1428,15 +1772,17 @@ function renderLogsList() {
         openChatBtn.type = "button";
         openChatBtn.textContent = "Continue in Chat →";
         openChatBtn.addEventListener("click", () => {
-            startNewChat();
+            startNewChat({ notifyServer: false });
             const userPrompt = `[Routine: ${log.title}] ${log.prompt || ""}`.trim();
+            const replyOut = log.output || "";
             appendMessage("user", userPrompt);
             const assistantBubble = appendMessage("assistant", "", false);
-            renderAssistantMarkdown(assistantBubble.content, log.output || "");
+            renderAssistantMarkdown(assistantBubble.content, replyOut);
             conversationHistory.push(
                 { role: "user", content: userPrompt },
-                { role: "assistant", content: log.output || "" }
+                { role: "assistant", content: replyOut }
             );
+            window.ayronPersistChatTurn?.(userPrompt, replyOut, "automation");
             textInput.focus();
         });
         foot.appendChild(openChatBtn);
@@ -1550,8 +1896,8 @@ function closeComposerTools(restoreFocus = false) {
 function toggleThinkMode() {
     const enabled = document.querySelector("#thinkBtn").getAttribute("aria-pressed") !== "true";
     document.querySelector("#thinkBtn").setAttribute("aria-pressed", String(enabled));
-    thinkMenuOption.setAttribute("aria-checked", String(enabled));
-    showToast(enabled ? "Deep structured reasoning enabled." : "Standard response speed restored.");
+    if (thinkMenuOption) thinkMenuOption.setAttribute("aria-checked", String(enabled));
+    showToast(enabled ? "Deep reasoning enabled." : "Standard speed restored.");
 }
 
 function filterModules() {
@@ -2113,26 +2459,26 @@ openSchedulerBtn.addEventListener("click", () => {
     switchWorkspaceView("scheduler", { tab: "timeline" });
 });
 
-document.querySelector("#topScheduleBtn").addEventListener("click", () => {
+document.querySelector("#topScheduleBtn")?.addEventListener("click", () => {
     switchWorkspaceView("scheduler", { tab: "timeline" });
 });
 
-document.querySelector("#topModulesBtn").addEventListener("click", openTools);
+document.querySelector("#topModulesBtn")?.addEventListener("click", openTools);
 openToolsBtn.addEventListener("click", openTools);
 
-document.querySelector("#schedulerBackToChatBtn").addEventListener("click", () => {
+document.querySelector("#schedulerBackToChatBtn")?.addEventListener("click", () => {
     switchWorkspaceView("chat");
 });
 
-document.querySelector("#launchpadScheduleBtn").addEventListener("click", () => {
+document.querySelector("#launchpadScheduleBtn")?.addEventListener("click", () => {
     switchWorkspaceView("scheduler", { tab: "blueprints" });
 });
 
-document.querySelector("#homeManageRoutinesBtn").addEventListener("click", () => {
+document.querySelector("#homeManageRoutinesBtn")?.addEventListener("click", () => {
     switchWorkspaceView("scheduler", { tab: "timeline" });
 });
 
-document.querySelector("#inlineOpenStudioBtn").addEventListener("click", () => {
+document.querySelector("#inlineOpenStudioBtn")?.addEventListener("click", () => {
     const draft = textInput.value.trim();
     textInput.value = "";
     resizeInput();
@@ -2140,14 +2486,15 @@ document.querySelector("#inlineOpenStudioBtn").addEventListener("click", () => {
     switchWorkspaceView("scheduler", { tab: "timeline", prefillPrompt: draft, focusTitle: true });
 });
 
-// Sidebar "More" menu events
-moreNavBtn.addEventListener("click", () => {
+// Sidebar "More" menu events (optional)
+moreNavBtn?.addEventListener("click", () => {
+    if (!moreNavMenu) return;
     const willOpen = moreNavMenu.hidden;
     moreNavMenu.hidden = !willOpen;
     moreNavBtn.setAttribute("aria-expanded", String(willOpen));
 });
 
-moreNavMenu.addEventListener("click", event => {
+moreNavMenu?.addEventListener("click", event => {
     const item = event.target.closest("[data-more-action]");
     if (!item) return;
     const action = item.dataset.moreAction;
@@ -2224,7 +2571,7 @@ document.addEventListener("click", event => {
     if (!composerToolsMenu.hidden && !composerToolsMenu.contains(event.target) && !composerAddBtn.contains(event.target)) {
         closeComposerTools();
     }
-    if (!moreNavMenu.hidden && !moreNavMenu.contains(event.target) && !moreNavBtn.contains(event.target)) {
+    if (moreNavMenu && moreNavBtn && !moreNavMenu.hidden && !moreNavMenu.contains(event.target) && !moreNavBtn.contains(event.target)) {
         closeMoreMenu();
     }
 });
@@ -2284,7 +2631,8 @@ routineForm.addEventListener("submit", event => {
         monthDay: Number(routineMonthDaySelect.value) || 1,
         onceDate: routineDateInput.value,
         time: routineTimeInput.value || "08:30",
-        tag: routineTagSelect.value || "ENGINEERING"
+        tag: routineTagSelect.value || "ENGINEERING",
+        autoCalendar: document.querySelector("#routineAutoCalendar")?.checked !== false
     };
 
     if (editingRoutineId) {
@@ -2419,9 +2767,18 @@ document.querySelectorAll(".suggestion").forEach(button => {
     });
 });
 document.querySelector("#clearHistoryBtn").addEventListener("click", () => {
-    const storageKey = getHistoryStorageKey();
-    if (storageKey) localStorage.removeItem(storageKey);
-    renderHistory();
+    const legacyKey = getHistoryStorageKey();
+    const persistKey = getPersistentChatStorageKey();
+    if (legacyKey) localStorage.removeItem(legacyKey);
+    if (persistKey) localStorage.removeItem(persistKey);
+    chatSessions = [];
+    activeSessionId = null;
+    awaitingNewChat = true;
+    startNewChat({ notifyServer: false });
+    if (window.rushoAuth?.getUserId?.()) {
+        authenticatedFetch("/api/chat/history", { method: "DELETE" }).catch(() => {});
+    }
+    showToast("Cleared saved chat history.");
 });
 document.querySelector("#searchHistoryBtn").addEventListener("click", () => {
     const wrap = document.querySelector("#historySearchWrap");
@@ -2430,20 +2787,27 @@ document.querySelector("#searchHistoryBtn").addEventListener("click", () => {
     else renderHistory();
 });
 document.querySelector("#historySearchInput").addEventListener("input", event => renderHistory(event.target.value));
-document.querySelector("#sidebarCollapseBtn").addEventListener("click", () => {
-    if (window.innerWidth <= 740) document.querySelector(".sidebar").classList.remove("mobile-open");
+document.querySelector("#sidebarCollapseBtn")?.addEventListener("click", () => {
+    if (window.innerWidth <= 860) setMobileSidebarOpen(false);
     else document.body.classList.toggle("sidebar-collapsed");
 });
-document.querySelector("#mobileMenuBtn").addEventListener("click", () => {
-    if (window.innerWidth <= 740) {
-        document.querySelector(".sidebar").classList.toggle("mobile-open");
+document.querySelector("#mobileMenuBtn")?.addEventListener("click", () => {
+    if (window.innerWidth <= 860) {
+        const isOpen = document.querySelector(".sidebar")?.classList.contains("mobile-open");
+        setMobileSidebarOpen(!isOpen);
     } else {
         document.body.classList.remove("sidebar-collapsed");
     }
 });
-document.querySelector("#upgradeBtn").addEventListener("click", () => showToast("Pro multi-agent cloud runners coming soon."));
-document.querySelector("#topUpgradeBtn").addEventListener("click", () => showToast("Pro multi-agent cloud runners coming soon."));
-document.querySelector("#thinkBtn").addEventListener("click", () => {
+document.querySelector("#sidebarBackdrop")?.addEventListener("click", () => {
+    setMobileSidebarOpen(false);
+});
+window.addEventListener("resize", () => {
+    if (window.innerWidth > 860) setMobileSidebarOpen(false);
+});
+document.querySelector("#upgradeBtn")?.addEventListener("click", () => showToast("Pro cloud runners coming soon."));
+document.querySelector("#topUpgradeBtn")?.addEventListener("click", () => showToast("Pro cloud runners coming soon."));
+document.querySelector("#thinkBtn")?.addEventListener("click", () => {
     toggleThinkMode();
 });
 
@@ -2451,14 +2815,14 @@ document.addEventListener("keydown", event => {
     if (event.key === "Escape") {
         if (!composerToolsMenu.hidden) {
             closeComposerTools(true);
-        } else if (!moreNavMenu.hidden) {
+        } else if (moreNavMenu && !moreNavMenu.hidden) {
             closeMoreMenu();
         } else if (toolModalOverlay.classList.contains("active")) {
             closeToolModal();
         } else if (toolsOverlay.classList.contains("active")) {
             closeTools();
         } else {
-            document.querySelector(".sidebar").classList.remove("mobile-open");
+            setMobileSidebarOpen(false);
         }
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
@@ -2467,6 +2831,7 @@ document.addEventListener("keydown", event => {
         toolsOverlay.classList.remove("active");
         toolsOverlay.setAttribute("aria-hidden", "true");
         startNewChat();
+        textInput.focus();
     }
     if (event.key === "/" && !toolsOverlay.classList.contains("active") &&
         !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
@@ -2476,14 +2841,78 @@ document.addEventListener("keydown", event => {
     }
 });
 
+// Gentle handwriting placeholder hints when the composer is idle
+(function initPlaceholderHandwriting() {
+    if (!textInput || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const samples = [
+        "Ask a coding, design, or study question…",
+        "Monday 9 AM DSA quiz, remind 10m before…",
+        "Upload a college timetable photo to sync Calendar…"
+    ];
+    let sampleIdx = 0;
+    let charIdx = 0;
+    let deleting = false;
+    let timerId = null;
+
+    function canAnimate() {
+        return (
+            document.activeElement !== textInput &&
+            !textInput.value &&
+            activeComposerMode === "chat" &&
+            !mainPanel.classList.contains("chat-active")
+        );
+    }
+
+    function step() {
+        if (!canAnimate()) {
+            timerId = window.setTimeout(step, 1800);
+            return;
+        }
+        const phrase = samples[sampleIdx];
+        if (!deleting) {
+            charIdx += 1;
+            textInput.placeholder = phrase.slice(0, charIdx) + (charIdx < phrase.length ? "✍️" : "");
+            if (charIdx >= phrase.length) {
+                deleting = true;
+                timerId = window.setTimeout(step, 2200);
+                return;
+            }
+            timerId = window.setTimeout(step, 46);
+        } else {
+            charIdx = 0;
+            deleting = false;
+            sampleIdx = (sampleIdx + 1) % samples.length;
+            textInput.placeholder = "";
+            timerId = window.setTimeout(step, 320);
+        }
+    }
+
+    textInput.addEventListener("focus", () => {
+        if (activeComposerMode === "chat" && !textInput.value) {
+            textInput.placeholder = DEFAULT_CHAT_PLACEHOLDER;
+        }
+    });
+
+    timerId = window.setTimeout(step, 2600);
+})();
+
 window.addEventListener("rusho-auth-state-changed", event => {
     const userId = event.detail.userId;
+    if (!userId) {
+        activeUserId = null;
+        chatSessions = [];
+        activeSessionId = null;
+        startNewChat({ notifyServer: false });
+        renderHistory();
+        return;
+    }
     if (userId !== activeUserId) {
         activeUserId = userId;
-        startNewChat();
         resetBuilderForm();
+        hydratePersistentChatForUser();
+    } else {
+        renderHistory(document.querySelector("#historySearchInput")?.value || "");
     }
-    renderHistory();
     renderSchedulerStudio();
 });
 

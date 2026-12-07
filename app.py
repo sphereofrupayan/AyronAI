@@ -28,6 +28,16 @@ from firebase_admin import credentials
 from firebase_admin import exceptions as firebase_exceptions
 from firebase_admin import firestore
 
+import gmail_integration as gmail
+from chat_memory import (
+    generate_chatgpt_reply,
+    load_user_chat_store,
+    record_turn_in_store,
+    resolve_openai_api_key,
+    resolve_or_prepare_session,
+    retrieve_relevant_history,
+    save_user_chat_store,
+)
 from smart_scheduler import (
     DEFAULT_GEMINI_MODELS,
     build_google_oauth_authorize_url,
@@ -197,9 +207,9 @@ def require_firebase_user(handler):
 def require_groq_api_key(handler):
     @wraps(handler)
     def wrapped(*args, **kwargs):
-        if not os.getenv("GROQ_API_KEY"):
+        if not (os.getenv("OPENAI_API_KEY") or os.getenv("GROQ_API_KEY")):
             return jsonify({
-                "error": "AI features are unavailable because GROQ_API_KEY is not configured."
+                "error": "AI features are unavailable because neither OPENAI_API_KEY nor GROQ_API_KEY is configured."
             }), 503
         return handler(*args, **kwargs)
 
@@ -305,15 +315,16 @@ def send_email_otp_message(email_address, code):
 
 
 def ask_groq(system_prompt, user_prompt):
-    """Shared helper for every tool route."""
-    response = get_groq_client().chat.completions.create(
-        model=GROQ_MODEL,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ]
+    """Shared LLM helper leveraging ChatGPT with automatic Groq GPT fallback."""
+    result = generate_chatgpt_reply(
+        system_prompt=system_prompt,
+        session_messages=[],
+        user_message=user_prompt,
+        openai_key_override=request.headers.get("X-OpenAI-Api-Key", "").strip() or None,
+        groq_client_getter=get_groq_client,
+        groq_model=GROQ_MODEL,
     )
-    return response.choices[0].message.content
+    return result["reply"]
 
 
 def search_web(query, search_depth="fast", max_results=6):
@@ -749,6 +760,7 @@ def verify_email_otp():
 @app.get("/script.js")
 @app.get("/auth.js")
 @app.get("/smart_scheduler_ui.js")
+@app.get("/gmail_ui.js")
 @app.get("/R.png")
 @app.get("/mic.svg")
 def public_asset():
@@ -756,130 +768,230 @@ def public_asset():
     return send_from_directory(Path(__file__).parent, filename)
 
 
+def _fetch_live_weather_context(user_message: str, lat=None, lon=None) -> str | None:
+    """Fetches live OpenWeather context only when genuinely asking about weather."""
+    if not OPENWEATHER_API_KEY:
+        return None
+    msg_lower = (user_message or "").lower()
+    if not re.search(r"\b(weather|temperature|forecast|humidity|rain(?:ing|fall)?|climate\s+in)\b", msg_lower):
+        return None
+    # Skip technical phrases like "hot reload" or "cold start"
+    if re.search(r"\b(hot\s+reload|cold\s+start|temperature\s+parameter|sampling\s+temperature)\b", msg_lower):
+        return None
+
+    city = None
+    city_match = re.search(r"\bin\s+([a-zA-Z][a-zA-Z\s,.-]{1,40}?)(?:[?.!]|$|\s+(?:today|right now|now|tomorrow))", user_message, re.I)
+    if city_match:
+        city = city_match.group(1).strip().title()
+
+    try:
+        if city:
+            url = f"https://api.openweathermap.org/data/2.5/weather?q={city}&appid={OPENWEATHER_API_KEY}&units=metric"
+        elif lat is not None and lon is not None:
+            url = f"https://api.openweathermap.org/data/2.5/weather?lat={lat}&lon={lon}&appid={OPENWEATHER_API_KEY}&units=metric"
+        else:
+            url = f"https://api.openweathermap.org/data/2.5/weather?q=Vellore&appid={OPENWEATHER_API_KEY}&units=metric"
+
+        resp = requests.get(url, timeout=8)
+        weather_data = resp.json()
+        if weather_data.get("cod") == 200:
+            loc = weather_data.get("name", city or "user's area")
+            temp = weather_data["main"]["temp"]
+            feels = weather_data["main"]["feels_like"]
+            hum = weather_data["main"]["humidity"]
+            desc = weather_data["weather"][0]["description"].title()
+            wind = weather_data["wind"]["speed"]
+            return (
+                f"Live OpenWeather Data for {loc}: Temperature {temp}°C "
+                f"(feels like {feels}°C), Condition: {desc}, Humidity: {hum}%, Wind: {wind} m/s."
+            )
+    except Exception:
+        logger.debug("Live weather lookup skipped.")
+    return None
+
+
+@app.get("/api/chat/history")
+@require_firebase_user
+def get_persistent_chat_history():
+    uid = _current_uid()
+    store = load_user_chat_store(uid, firestore_getter=get_firestore_client)
+    return jsonify({
+        "activeSessionId": store.get("activeSessionId"),
+        "awaitingNewChat": bool(store.get("awaitingNewChat", False)),
+        "sessions": store.get("sessions") or [],
+        "userFactsCount": len(store.get("userFacts") or []),
+        "chatgptConfigured": bool(resolve_openai_api_key()),
+    })
+
+
+@app.post("/api/chat/session/new")
+@require_firebase_user
+def start_persistent_new_chat():
+    """
+    Marks that the user opened a clean New Chat view while preserving all past
+    sessions and cross-conversation personal memory.
+    """
+    uid = _current_uid()
+    store = load_user_chat_store(uid, firestore_getter=get_firestore_client)
+    store["activeSessionId"] = None
+    store["awaitingNewChat"] = True
+    saved = save_user_chat_store(uid, store, firestore_getter=get_firestore_client)
+    return jsonify({
+        "activeSessionId": None,
+        "awaitingNewChat": True,
+        "sessions": saved.get("sessions") or [],
+    })
+
+
+@app.post("/api/chat/session/select")
+@require_firebase_user
+def select_persistent_chat_session():
+    uid = _current_uid()
+    data = request.get_json(silent=True) or {}
+    target_id = str(data.get("sessionId") or "").strip()
+    store = load_user_chat_store(uid, firestore_getter=get_firestore_client)
+    selected = next((s for s in (store.get("sessions") or []) if s.get("id") == target_id), None)
+    if not selected:
+        return jsonify({"error": "Session not found."}), 404
+
+    store["activeSessionId"] = selected["id"]
+    store["awaitingNewChat"] = False
+    save_user_chat_store(uid, store, firestore_getter=get_firestore_client)
+    return jsonify({
+        "activeSessionId": selected["id"],
+        "session": selected,
+    })
+
+
+@app.post("/api/chat/session/append")
+@require_firebase_user
+def append_turn_to_persistent_session():
+    """
+    Persists inline agent turns (such as calendar/timetable sync or cricket replies)
+    into the same continuous chat session.
+    """
+    uid = _current_uid()
+    data = request.get_json(silent=True) or {}
+    user_msg = str(data.get("userMessage") or "").strip()
+    assistant_msg = str(data.get("assistantReply") or "").strip()
+    requested_sid = str(data.get("sessionId") or "").strip() or None
+    provider = str(data.get("provider") or "ayron-agent")[:32]
+    if not user_msg or not assistant_msg:
+        return jsonify({"error": "Both userMessage and assistantReply are required."}), 400
+
+    store = load_user_chat_store(uid, firestore_getter=get_firestore_client)
+    session = resolve_or_prepare_session(store, requested_session_id=requested_sid)
+    record_turn_in_store(store, session, user_msg, assistant_msg, provider=provider)
+    saved = save_user_chat_store(uid, store, firestore_getter=get_firestore_client)
+    return jsonify({
+        "sessionId": session["id"],
+        "sessionTitle": session["title"],
+        "sessions": saved.get("sessions") or [],
+    })
+
+
+@app.delete("/api/chat/history")
+@require_firebase_user
+def clear_persistent_chat_history():
+    uid = _current_uid()
+    store = load_user_chat_store(uid, firestore_getter=get_firestore_client)
+    store["sessions"] = []
+    store["activeSessionId"] = None
+    store["awaitingNewChat"] = True
+    if request.args.get("clearFacts") == "true":
+        store["userFacts"] = []
+    save_user_chat_store(uid, store, firestore_getter=get_firestore_client)
+    return jsonify({"cleared": True})
+
+
 @app.route("/chat", methods=["POST"])
 @require_firebase_user
 @require_groq_api_key
 def chat():
+    data = request.get_json(silent=True) or {}
+    user_message = str(data.get("message") or "").strip()
+    if not user_message:
+        return jsonify({"error": "Please enter a message."}), 400
 
-    data = request.get_json()
-    user_message = data.get("message", "")
-    message = user_message.lower()
-    history = data.get("history", [])
-    think_mode = data.get("think", False)
+    requested_session_id = str(data.get("sessionId") or "").strip() or None
+    client_history = data.get("history") if isinstance(data.get("history"), list) else []
+    think_mode = bool(data.get("think", False))
+    openai_override = request.headers.get("X-OpenAI-Api-Key", "").strip() or None
 
-    weather_keywords = [
-        "weather",
-        "temperature",
-        "forecast",
-        "rain",
-        "humidity",
-        "hot",
-        "cold",
-        "climate"
+    uid = _current_uid()
+    store = load_user_chat_store(uid, firestore_getter=get_firestore_client)
+    session = resolve_or_prepare_session(
+        store,
+        requested_session_id=requested_session_id,
+        client_history=client_history,
+    )
+    session_messages = session.get("messages") or []
+
+    historical_context = retrieve_relevant_history(
+        store=store,
+        current_session_id=session["id"],
+        user_prompt=user_message,
+        recent_active_messages=session_messages,
+    )
+    weather_context = _fetch_live_weather_context(
+        user_message,
+        lat=data.get("lat"),
+        lon=data.get("lon"),
+    )
+
+    system_parts = [
+        (
+            "You are Ayron, an intelligent, personalized AI assistant integrated with ChatGPT "
+            "and created by Rupayan Chattaraj. Maintain a continuous, natural conversation "
+            "within the active session. Use relevant context from the user's previous "
+            "conversations and persistent profile when helpful so your answers feel tailored, "
+            "accurate, and context-aware without needlessly announcing that you checked memory. "
+            "Keep answers clear and concise unless the user asks for depth."
+        )
     ]
-
-    if any(keyword in message for keyword in weather_keywords):
-
-        lat = data.get("lat")
-        lon = data.get("lon")
-        city = None
-
-        if " in " in message:
-            city = user_message.lower().split(" in ", 1)[1].strip().title()
-
-        try:
-            if city:
-                url = (
-                    f"https://api.openweathermap.org/data/2.5/weather?"
-                    f"q={city}&appid={OPENWEATHER_API_KEY}&units=metric"
-                )
-            elif lat is not None and lon is not None:
-                url = (
-                    f"https://api.openweathermap.org/data/2.5/weather?"
-                    f"lat={lat}&lon={lon}&appid={OPENWEATHER_API_KEY}&units=metric"
-                )
-            else:
-                url = (
-                    f"https://api.openweathermap.org/data/2.5/weather?"
-                    f"q=Vellore&appid={OPENWEATHER_API_KEY}&units=metric"
-                )
-
-            response = requests.get(url)
-            weather_data = response.json()
-
-            if weather_data.get("cod") == 200:
-
-                location_name = weather_data.get("name", city or "your area")
-                temperature = weather_data["main"]["temp"]
-                feels_like = weather_data["main"]["feels_like"]
-                humidity = weather_data["main"]["humidity"]
-                description = weather_data["weather"][0]["description"]
-                wind_speed = weather_data["wind"]["speed"]
-
-                reply = (
-                    f"🌤 Weather in {location_name}\n\n"
-                    f"🌡 Temperature: {temperature}°C\n"
-                    f"🤗 Feels Like: {feels_like}°C\n"
-                    f"☁ Condition: {description.title()}\n"
-                    f"💧 Humidity: {humidity}%\n"
-                    f"💨 Wind Speed: {wind_speed} m/s"
-                )
-
-            else:
-                reply = "Sorry, I couldn't find weather information for that location."
-
-        except Exception:
-            reply = "Unable to fetch weather information."
-
-        return jsonify({"reply": reply})
-
-
-
-    messages = [
-        {
-            "role": "system",
-            "content": (
-                "You are Ayron, a friendly AI assistant created by "
-                "Rupayan Chattaraj. Keep answers short unless the user "
-                "asks for details."
-                + (
-                    " Think carefully and provide a clear, well-structured "
-                    "answer with a brief explanation. Do not reveal private "
-                    "chain-of-thought."
-                    if think_mode else ""
-                )
-            )
-        }
-    ]
-
-
-    for turn in history[-10:]:
-        role = turn.get("role")
-        content = turn.get("content")
-
-        if role in ("user", "assistant") and content:
-            messages.append({
-                "role": role,
-                "content": content
-            })
-
-    messages.append({
-        "role": "user",
-        "content": user_message
-    })
-
-    try:
-        response = get_groq_client().chat.completions.create(
-            model=GROQ_MODEL,
-            messages=messages
+    if think_mode:
+        system_parts.append(
+            "Think carefully through edge cases and trade-offs, and present a clear, "
+            "well-structured answer. Do not expose private chain-of-thought."
+        )
+    if historical_context:
+        system_parts.append(historical_context)
+    if weather_context:
+        system_parts.append(
+            f"{weather_context}\nUse these live weather metrics directly to answer the user accurately."
         )
 
-        answer = response.choices[0].message.content
+    try:
+        result = generate_chatgpt_reply(
+            system_prompt="\n\n".join(system_parts),
+            session_messages=session_messages,
+            user_message=user_message,
+            think_mode=think_mode,
+            openai_key_override=openai_override,
+            groq_client_getter=get_groq_client,
+            groq_model=GROQ_MODEL,
+        )
+    except Exception as exc:
+        logger.exception("Chat request failed.")
+        return jsonify({"error": str(exc)}), 500
 
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    record_turn_in_store(
+        store=store,
+        session=session,
+        user_message=user_message,
+        assistant_reply=result["reply"],
+        provider=result["provider"],
+    )
+    saved = save_user_chat_store(uid, store, firestore_getter=get_firestore_client)
 
-    return jsonify({"reply": answer})
+    return jsonify({
+        "reply": result["reply"],
+        "sessionId": session["id"],
+        "sessionTitle": session["title"],
+        "provider": result["provider"],
+        "model": result["model"],
+        "sessionsCount": len(saved.get("sessions") or []),
+    })
 
 @app.route("/cricket-score", methods=["POST"])
 @require_firebase_user
@@ -1384,7 +1496,207 @@ def google_calendar_token_sync():
 @require_firebase_user
 def google_calendar_disconnect():
     clear_user_calendar_tokens(_current_uid(), firestore_getter=get_firestore_client)
+    gmail.clear_state(_current_uid(), firestore_getter=get_firestore_client)
     return jsonify({"connected": False})
+
+
+# ----------------------------------------------------------------------------
+# Gmail smart notifications
+# ----------------------------------------------------------------------------
+
+def _tz_from(data):
+    try:
+        offset = int(data.get("utcOffsetMinutes") if data.get("utcOffsetMinutes") is not None else 330)
+    except (TypeError, ValueError):
+        offset = 330
+    return offset, str(data.get("timezone") or "Asia/Kolkata")
+
+
+@app.get("/api/gmail/status")
+@require_firebase_user
+def gmail_status():
+    token = _resolve_request_calendar_token()
+    if not token:
+        return jsonify({"connected": False, "calendarConnected": False})
+    try:
+        profile = gmail.gmail_profile(token)
+    except PermissionError:
+        return jsonify({"connected": False, "calendarConnected": True, "needsGmailScope": True})
+    except requests.RequestException:
+        return jsonify({"connected": False, "calendarConnected": True, "error": "Gmail is unreachable right now."})
+    stored = load_user_calendar_tokens(_current_uid(), firestore_getter=get_firestore_client) or {}
+    return jsonify({
+        "connected": True,
+        "calendarConnected": True,
+        "email": profile.get("emailAddress"),
+        "persistent": bool(stored.get("refresh_token")),
+    })
+
+
+@app.get("/api/gmail/notifications")
+@require_firebase_user
+def gmail_cached_notifications():
+    state = gmail.load_state(_current_uid(), firestore_getter=get_firestore_client)
+    return jsonify({"notifications": gmail.public_notifications(state), "lastScanAt": state.get("lastScanAt", 0)})
+
+
+def _auto_add_events(uid, token, state, ids, tz_name):
+    added = 0
+    for mid in ids:
+        item = state["insights"].get(mid) or {}
+        if mid in (state.get("added") or {}) or item.get("category") not in gmail.EVENT_CATEGORIES:
+            continue
+        event = gmail.build_calendar_event(item)
+        if not event:
+            continue
+        try:
+            res = sync_rich_events_to_google_calendar(access_token=token, events_to_create=[event], timezone_name=tz_name)
+        except PermissionError:
+            break
+        if res["syncedEvents"]:
+            gmail.mark_added(uid, mid, res["syncedEvents"][0].get("htmlLink") or "added", firestore_getter=get_firestore_client)
+            added += 1
+    return added
+
+
+@app.post("/api/gmail/scan")
+@require_firebase_user
+def gmail_scan():
+    token = _resolve_request_calendar_token()
+    if not token:
+        return jsonify({"error": "Connect Google to scan Gmail.", "needsAuth": True}), 401
+    data = request.get_json(silent=True) or {}
+    offset, tz_name = _tz_from(data)
+    uid = _current_uid()
+    try:
+        result = gmail.scan_inbox(
+            uid, token,
+            gemini_key=_resolve_request_gemini_key(),
+            utc_offset_minutes=offset,
+            timezone_name=tz_name,
+            days=int(data.get("days") or 3),
+            model=str(data.get("model") or "").strip() or None,
+            firestore_getter=get_firestore_client,
+        )
+    except PermissionError as exc:
+        return jsonify({"error": str(exc), "needsAuth": True}), 401
+    except requests.RequestException:
+        logger.exception("Gmail scan failed.")
+        return jsonify({"error": "Could not reach Gmail right now."}), 502
+
+    added = 0
+    if data.get("autoAddCalendar"):
+        added = _auto_add_events(uid, token, result["state"], result["newIds"], tz_name)
+    state = gmail.load_state(uid, firestore_getter=get_firestore_client)
+    items = gmail.public_notifications(state)
+    return jsonify({
+        "notifications": items,
+        "newIds": result["newIds"],
+        "autoAddedCount": added,
+        "summary": gmail.summarize_markdown(items, added),
+    })
+
+
+@app.post("/api/gmail/dismiss")
+@require_firebase_user
+def gmail_dismiss():
+    mid = str((request.get_json(silent=True) or {}).get("id") or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", mid):
+        return jsonify({"error": "Invalid email id."}), 400
+    gmail.dismiss(_current_uid(), mid, firestore_getter=get_firestore_client)
+    return jsonify({"dismissed": True})
+
+
+@app.post("/api/gmail/add-to-calendar")
+@require_firebase_user
+def gmail_add_to_calendar():
+    token = _resolve_request_calendar_token()
+    if not token:
+        return jsonify({"error": "Connect Google first.", "needsAuth": True}), 401
+    data = request.get_json(silent=True) or {}
+    mid = str(data.get("id") or "")
+    uid = _current_uid()
+    state = gmail.load_state(uid, firestore_getter=get_firestore_client)
+    item = state["insights"].get(mid)
+    if not item:
+        return jsonify({"error": "Email not found. Refresh notifications."}), 404
+    _, tz_name = _tz_from(data)
+    event = gmail.build_calendar_event(
+        item,
+        start_iso=str(data.get("startIso") or "") or None,
+        end_iso=str(data.get("endIso") or "") or None,
+        title=str(data.get("title") or "") or None,
+    )
+    if not event:
+        return jsonify({"error": "No date found in this email. Pick a date and time.", "needsDate": True}), 422
+    try:
+        res = sync_rich_events_to_google_calendar(access_token=token, events_to_create=[event], timezone_name=tz_name)
+    except PermissionError as exc:
+        return jsonify({"error": str(exc), "needsAuth": True}), 401
+    if not res["syncedEvents"]:
+        return jsonify({"error": (res["errors"] or ["Could not add event."])[0]}), 502
+    link = res["syncedEvents"][0].get("htmlLink") or ""
+    gmail.mark_added(uid, mid, link, firestore_getter=get_firestore_client)
+    return jsonify({"added": True, "htmlLink": link, "title": event["title"]})
+
+
+@app.post("/api/gmail/draft-reply")
+@require_firebase_user
+def gmail_draft_reply():
+    data = request.get_json(silent=True) or {}
+    mid = str(data.get("id") or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", mid):
+        return jsonify({"error": "Invalid email id."}), 400
+
+    uid = _current_uid()
+    state = gmail.load_state(uid, firestore_getter=get_firestore_client)
+    item = (state.get("insights") or {}).get(mid)
+    if not item:
+        return jsonify({"error": "Email not found. Refresh notifications."}), 404
+
+    save_to_gmail = bool(data.get("saveToGmail", False))
+    draft_text = str(data.get("body") or "").strip()
+    instructions = str(data.get("instructions") or "").strip()[:400]
+
+    if not draft_text:
+        draft_text = gmail.generate_reply_draft(
+            item,
+            instructions=instructions,
+            gemini_key=_resolve_request_gemini_key(),
+            fallback_llm=ask_groq if (os.getenv("OPENAI_API_KEY") or os.getenv("GROQ_API_KEY")) else None,
+            model=str(data.get("model") or "").strip() or None,
+        )
+
+    if not save_to_gmail:
+        return jsonify({"draft": draft_text, "savedToGmail": False})
+
+    token = _resolve_request_calendar_token()
+    if not token:
+        return jsonify({"error": "Connect Google first.", "needsAuth": True, "draft": draft_text}), 401
+
+    try:
+        created = gmail.create_gmail_draft(
+            token,
+            to_email=item.get("fromEmail") or "",
+            subject=item.get("subject") or "Reply",
+            body_text=draft_text,
+            thread_id=item.get("threadId"),
+            in_reply_to=item.get("messageIdHeader") or None,
+        )
+    except PermissionError as exc:
+        return jsonify({"error": str(exc), "needsAuth": True, "draft": draft_text}), 401
+    except ValueError as exc:
+        return jsonify({"error": str(exc), "draft": draft_text}), 400
+    except requests.RequestException:
+        logger.exception("Failed saving Gmail draft.")
+        return jsonify({"error": "Could not save draft to Gmail right now.", "draft": draft_text}), 502
+
+    return jsonify({
+        "draft": draft_text,
+        "savedToGmail": True,
+        "draftId": created.get("draftId"),
+        "gmailDraftUrl": created.get("gmailDraftUrl"),
+    })
 
 
 @app.get("/api/calendar/events")
