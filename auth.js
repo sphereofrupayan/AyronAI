@@ -320,12 +320,20 @@ window.rushoAuth = Object.freeze({
         return auth.currentUser.getIdToken();
     },
     async connectGoogleCalendarPopup() {
+        return this.connectGoogleWorkspacePopup({ includeCalendar: true, includeGmail: true });
+    },
+    async connectGoogleWorkspacePopup({ includeCalendar = true, includeGmail = true } = {}) {
         if (!auth) throw new Error("Authentication is still initializing.");
         const provider = new GoogleAuthProvider();
-        provider.addScope("https://www.googleapis.com/auth/calendar.events");
-        provider.addScope("https://www.googleapis.com/auth/calendar.readonly");
-        provider.addScope("https://www.googleapis.com/auth/gmail.readonly");
-        provider.addScope("https://www.googleapis.com/auth/gmail.compose");
+        if (includeCalendar) {
+            provider.addScope("https://www.googleapis.com/auth/calendar.events");
+            provider.addScope("https://www.googleapis.com/auth/calendar.readonly");
+        }
+        if (includeGmail) {
+            provider.addScope("https://www.googleapis.com/auth/gmail.modify");
+            provider.addScope("https://www.googleapis.com/auth/gmail.send");
+            provider.addScope("https://www.googleapis.com/auth/gmail.compose");
+        }
         provider.setCustomParameters({ prompt: "consent" });
 
         let result;
@@ -353,7 +361,7 @@ window.rushoAuth = Object.freeze({
 
         const credential = GoogleAuthProvider.credentialFromResult(result);
         if (!credential?.accessToken) {
-            throw new Error("Google did not return a Calendar OAuth access token. Allow calendar permissions in the popup.");
+            throw new Error("Google did not return an OAuth access token. Allow Gmail & Calendar permissions in the popup.");
         }
         return {
             accessToken: credential.accessToken,

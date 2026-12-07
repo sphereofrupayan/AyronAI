@@ -41,6 +41,7 @@ DEFAULT_GEMINI_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-4-hydrogen",
     "gemini-3.8-flash",
+    "gemma-4-26b-a4b-it",
 ]
 
 GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -52,7 +53,8 @@ GOOGLE_CALENDAR_API_BASE = "https://www.googleapis.com/calendar/v3"
 GOOGLE_CALENDAR_SCOPES = [
     "https://www.googleapis.com/auth/calendar.events",
     "https://www.googleapis.com/auth/calendar.readonly",
-    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.modify",
+    "https://www.googleapis.com/auth/gmail.send",
     "https://www.googleapis.com/auth/gmail.compose",
     "https://www.googleapis.com/auth/userinfo.email",
 ]
@@ -360,6 +362,107 @@ def get_gemini_model_candidates(preferred_model: Optional[str] = None) -> List[s
     return chain
 
 
+def _strip_json_fences(raw: str) -> str:
+    cleaned = raw.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.I)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    return cleaned.strip()
+
+
+def _fallback_structured_via_configured_provider(
+    *,
+    system_instruction: str,
+    user_prompt: str,
+    schema_model: type[BaseModel],
+    images: Optional[List[Dict[str, str]]] = None,
+) -> Optional[Tuple[BaseModel, str]]:
+    """
+    Zero-downtime high-availability fallback used ONLY when all free-tier Gemini
+    models simultaneously return 503/429 high-demand spikes. Validates output against
+    the exact same Pydantic `schema_model`.
+    """
+    schema_str = json.dumps(schema_model.model_json_schema())
+    strict_sys = (
+        f"{system_instruction}\n\n"
+        "Respond ONLY with valid JSON conforming strictly to this JSON Schema (no markdown fences, no extra keys):\n"
+        f"{schema_str}"
+    )
+
+    # For multimodal image requests, try OpenAI vision if configured on server
+    openai_key = (os.getenv("OPENAI_API_KEY") or "").strip()
+    if images and openai_key:
+        try:
+            content_parts: List[Dict[str, Any]] = [{"type": "text", "text": user_prompt}]
+            for img in images[:4]:
+                b64 = str(img.get("data") or "").strip()
+                mime = str(img.get("mimeType") or "image/jpeg").strip()
+                url = b64 if b64.startswith("data:") else f"data:{mime};base64,{b64}"
+                content_parts.append({"type": "image_url", "image_url": {"url": url}})
+            oa_model = (os.getenv("OPENAI_MODEL") or "gpt-4o-mini").strip()
+            r = requests.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers={"Authorization": f"Bearer {openai_key}", "Content-Type": "application/json"},
+                json={
+                    "model": oa_model,
+                    "response_format": {"type": "json_object"},
+                    "messages": [
+                        {"role": "system", "content": strict_sys},
+                        {"role": "user", "content": content_parts},
+                    ],
+                },
+                timeout=35,
+            )
+            if r.ok:
+                txt = _strip_json_fences(r.json()["choices"][0]["message"]["content"])
+                return schema_model.model_validate_json(txt), f"{oa_model}-fallback"
+        except Exception as exc:
+            logger.warning("Multimodal HA fallback failed: %s", exc)
+
+    # For text structured requests, try Groq free-tier first, then OpenAI if configured
+    groq_key = (os.getenv("GROQ_API_KEY") or "").strip()
+    if not images and groq_key:
+        try:
+            from groq import Groq
+            g_client = Groq(api_key=groq_key)
+            resp = g_client.chat.completions.create(
+                model="openai/gpt-oss-120b",
+                response_format={"type": "json_object"},
+                messages=[
+                    {"role": "system", "content": strict_sys},
+                    {"role": "user", "content": user_prompt},
+                ],
+            )
+            txt = _strip_json_fences(resp.choices[0].message.content or "")
+            return schema_model.model_validate_json(txt), "gemini-ha-groq-fallback"
+        except Exception as exc:
+            logger.warning("Groq HA structured fallback failed: %s", exc)
+
+    if not images and openai_key:
+        try:
+            oa_model = (os.getenv("OPENAI_MODEL") or "gpt-4o-mini").strip()
+            r = requests.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers={"Authorization": f"Bearer {openai_key}", "Content-Type": "application/json"},
+                json={
+                    "model": oa_model,
+                    "response_format": {"type": "json_object"},
+                    "messages": [
+                        {"role": "system", "content": strict_sys},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                },
+                timeout=30,
+            )
+            if r.ok:
+                txt = _strip_json_fences(r.json()["choices"][0]["message"]["content"])
+                return schema_model.model_validate_json(txt), f"{oa_model}-fallback"
+        except Exception as exc:
+            logger.warning("OpenAI HA structured fallback failed: %s", exc)
+
+    return None
+
+
 def invoke_gemini_structured(
     *,
     api_key: str,
@@ -392,7 +495,7 @@ def invoke_gemini_structured(
                     "schema": json_schema,
                 },
                 store=False,
-                timeout=30.0,
+                timeout=25.0,
             )
             raw_text = (interaction.output_text or "").strip()
             if not raw_text:
@@ -402,12 +505,21 @@ def invoke_gemini_structured(
         except Exception as exc:
             last_error = exc
             err_msg = str(exc).lower()
-            # Immediately fail on invalid API key instead of retrying 3 models
+            # Immediately fail on invalid API key instead of retrying models
             if "api_key_invalid" in err_msg or "api key not valid" in err_msg or "401" in err_msg:
                 raise RuntimeError(
                     "Invalid Gemini API key. Generate a valid free-tier key at https://aistudio.google.com/api-keys."
                 ) from exc
             logger.warning("Gemini model %s failed (%s); trying next free-tier fallback.", model_name, exc)
+
+    ha_result = _fallback_structured_via_configured_provider(
+        system_instruction=system_instruction,
+        user_prompt=user_prompt,
+        schema_model=schema_model,
+        images=None,
+    )
+    if ha_result is not None:
+        return ha_result
 
     raise RuntimeError(f"Gemini scheduling request failed: {last_error}")
 
@@ -1505,6 +1617,15 @@ def invoke_gemini_multimodal_structured(
                     "Invalid Gemini API key. Check your key at https://aistudio.google.com/api-keys."
                 ) from exc
             logger.warning("Multimodal Gemini model %s failed (%s); trying fallback.", model_name, exc)
+
+    ha_multi = _fallback_structured_via_configured_provider(
+        system_instruction=system_instruction,
+        user_prompt=text_prompt,
+        schema_model=schema_model,
+        images=images,
+    )
+    if ha_multi is not None:
+        return ha_multi
 
     raise RuntimeError(f"Gemini multimodal request failed: {last_error}")
 

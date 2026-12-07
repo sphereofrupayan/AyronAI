@@ -104,6 +104,11 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
                     <span>New Chat</span>
                 </button>
+                <button class="nav-button" id="openGmailStudioBtn" type="button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.2"></rect><path d="m3.5 7 8.5 6 8.5-6"></path></svg>
+                    <span>Gmail</span>
+                    <span class="nav-pill accent-pill" id="sidebarGmailBadge" hidden>0</span>
+                </button>
                 <button class="nav-button" id="openSmartSchedulerBtn" type="button">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"></rect><path d="M8 2.5v4M16 2.5v4M3.5 9.5h17M8 14h3M13 14h3"></path></svg>
                     <span>Timetable</span>
@@ -170,8 +175,15 @@
                         <section class="notif-panel" id="notifPanel" hidden aria-label="Important emails">
                             <header class="notif-head">
                                 <strong>Important emails</strong>
-                                <button class="notif-btn ghost" id="notifRefreshBtn" type="button" hidden>Refresh</button>
+                                <div class="notif-head-btns">
+                                    <button class="notif-btn ghost" id="notifOpenStudioBtn" type="button">Full Gmail →</button>
+                                    <button class="notif-btn ghost" id="notifRefreshBtn" type="button" hidden>Refresh</button>
+                                </div>
                             </header>
+                            <label class="notif-autocal-bar" for="notifAutoCalCheck">
+                                <input id="notifAutoCalCheck" type="checkbox" checked>
+                                <span>Auto-add detected email events to Calendar</span>
+                            </label>
                             <div class="notif-list" id="notifList"></div>
                             <footer class="notif-foot">
                                 <span id="notifStatus">Not connected</span>
@@ -180,14 +192,14 @@
                             </footer>
                         </section>
                     </div>
-                    <button class="gcal-oauth-btn topbar-gcal-btn" id="topGcalConnectBtn" type="button" title="Connect Google Calendar">
+                    <button class="gcal-oauth-btn topbar-gcal-btn" id="topGcalConnectBtn" type="button" title="Connect Gmail &amp; Google Calendar">
                         <svg viewBox="0 0 48 48" aria-hidden="true">
                             <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/>
                             <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.75 7.18l7.73 6C44.43 37.93 46.98 31.77 46.98 24.55Z"/>
                             <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1-.75-4.59c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.55 2.56 10.78l7.97-6.19Z"/>
                             <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.44-4.89 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/>
                         </svg>
-                        <span id="topGcalConnectLabel">Connect Calendar</span>
+                        <span id="topGcalConnectLabel">Connect Gmail &amp; Calendar</span>
                     </button>
                 </div>
             </header>
@@ -229,6 +241,10 @@
                     <div class="composer-area" id="composerArea">
                         <div class="composer" id="textInputContainer">
                             <div class="composer-tools-menu" id="composerToolsMenu" role="menu" aria-label="Quick actions" hidden>
+                                <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="gmail-studio">
+                                    <span class="composer-tool-icon accent-cyan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.2"></rect><path d="m3.5 7 8.5 6 8.5-6"></path></svg></span>
+                                    <span class="composer-tool-copy"><strong>Gmail Command Center</strong><small>Inbox actions, approved send &amp; auto-Calendar</small></span>
+                                </button>
                                 <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="upload-image">
                                     <span class="composer-tool-icon accent-cyan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg></span>
                                     <span class="composer-tool-copy"><strong>Upload Timetable</strong><small>Scan image &amp; sync Calendar</small></span>
@@ -793,6 +809,128 @@
                                 </div>
                                 <div class="execution-logs-list" id="gcalEventsList"></div>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- FULL-CONTROL GMAIL COMMAND CENTER (INBOX ACTIONS + MANDATORY SEND APPROVAL + AUTO-CALENDAR) -->
+            <section class="scheduler-studio gmail-studio" id="gmailStudioSection" aria-labelledby="gmailStudioHeading" hidden>
+                <div class="scheduler-scroll">
+                    <div class="scheduler-header smart-header">
+                        <div class="scheduler-title-block">
+                            <span class="studio-eyebrow">GMAIL API V1 + HUMAN-APPROVED SEND + AUTO-CALENDAR</span>
+                            <h1 id="gmailStudioHeading">Gmail Command Center</h1>
+                            <p>Read &amp; organize recent emails, draft or send direct emails with mandatory approval, and auto-sync email events to Google Calendar.</p>
+                        </div>
+                        <div class="scheduler-header-actions smart-header-actions">
+                            <button class="deploy-routine-btn gmail-compose-cta" id="gmailOpenComposeBtn" type="button">
+                                <span>✉ Compose Email</span>
+                            </button>
+                            <button class="studio-secondary-btn" id="gmailAutoExtractBtn" type="button" title="Scan recent inbox emails and automatically add detected events to Google Calendar">
+                                <span>📅 Auto-Add Email Events</span>
+                            </button>
+                            <button class="gcal-oauth-btn" id="gmailStudioConnectBtn" type="button">
+                                <span id="gmailStudioConnectLabel">Connect Gmail</span>
+                            </button>
+                            <button class="studio-ghost-btn" id="gmailRefreshInboxBtn" type="button" title="Refresh Gmail messages">
+                                <span>↻ Refresh</span>
+                            </button>
+                            <button class="studio-ghost-btn" id="gmailBackToChatBtn" type="button">
+                                <span>← Back to Chat</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- DIRECT EMAIL / AI COMPOSE DRAWER (ALWAYS ROUTES TO MANDATORY APPROVAL BEFORE SENDING) -->
+                    <div class="gemini-setup-drawer gmail-compose-drawer" id="gmailComposeDrawer" hidden>
+                        <div class="gemini-drawer-copy">
+                            <div>
+                                <span class="builder-badge">APPROVAL-GATED DIRECT EMAIL</span>
+                                <h3 id="gmailComposeHeading">Compose &amp; Review Email Before Sending</h3>
+                                <p>Use Gemini to draft from a short prompt or write directly. Nothing is sent until you review and click <strong>✓ Approve &amp; Send Email</strong>.</p>
+                            </div>
+                            <button class="builder-reset-btn" id="gmailCloseComposeBtn" type="button">Close</button>
+                        </div>
+
+                        <div class="gmail-ai-draft-bar">
+                            <input id="gmailComposeAiPrompt" type="text" maxlength="1000" placeholder="Optional AI prompt: e.g. 'Ask Prof. Sharma for a 2-day extension on the DBMS project politely'…">
+                            <button class="studio-secondary-btn" id="gmailGenerateDraftBtn" type="button">✦ Draft with AI</button>
+                        </div>
+
+                        <div class="builder-row-split">
+                            <div class="builder-field">
+                                <label for="gmailComposeTo">To (recipient email)</label>
+                                <input id="gmailComposeTo" type="email" placeholder="recipient@example.com">
+                            </div>
+                            <div class="builder-field">
+                                <label for="gmailComposeCc">Cc (optional)</label>
+                                <input id="gmailComposeCc" type="text" placeholder="cc@example.com">
+                            </div>
+                        </div>
+                        <div class="builder-field">
+                            <label for="gmailComposeSubject">Subject</label>
+                            <input id="gmailComposeSubject" type="text" maxlength="250" placeholder="Subject line">
+                        </div>
+                        <div class="builder-field">
+                            <label for="gmailComposeBody">Email body (editable before approval)</label>
+                            <textarea id="gmailComposeBody" rows="6" placeholder="Write or review your email message here…"></textarea>
+                        </div>
+                        <div class="gmail-approval-actions">
+                            <button class="deploy-routine-btn approve-send-btn" id="gmailApproveSendBtn" type="button">
+                                ✓ Approve &amp; Send Email
+                            </button>
+                            <button class="dry-run-btn" id="gmailSaveDraftBtn" type="button">
+                                💾 Save to Gmail Drafts
+                            </button>
+                            <button class="builder-reset-btn" id="gmailDiscardComposeBtn" type="button">
+                                Discard
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- GMAIL AI NATURAL-LANGUAGE COMMAND BAR -->
+                    <div class="gmail-command-bar">
+                        <input id="gmailAiCommandInput" type="text" maxlength="1500" placeholder="Tell Ayron what to do with your Gmail (e.g. 'Summarize unread emails, star HR invites, and auto-add meetings to Calendar')…">
+                        <button class="deploy-routine-btn" id="gmailAiCommandRunBtn" type="button">⚡ Run Gmail Action</button>
+                    </div>
+                    <div class="smart-strategy-banner" id="gmailAgentResultBanner" hidden></div>
+
+                    <!-- FOLDER FILTER TABS + SEARCH + AUTO-CALENDAR SWITCH -->
+                    <div class="gmail-toolbar-card">
+                        <div class="board-tabs" id="gmailFolderTabs" role="tablist" aria-label="Gmail folders">
+                            <button class="board-tab active" type="button" data-gmail-label="INBOX">Inbox</button>
+                            <button class="board-tab" type="button" data-gmail-label="UNREAD">Unread</button>
+                            <button class="board-tab" type="button" data-gmail-label="STARRED">Starred</button>
+                            <button class="board-tab" type="button" data-gmail-label="IMPORTANT">Important</button>
+                            <button class="board-tab" type="button" data-gmail-label="SENT">Sent</button>
+                            <button class="board-tab" type="button" data-gmail-label="DRAFT">Drafts</button>
+                            <button class="board-tab" type="button" data-gmail-label="TRASH">Trash</button>
+                        </div>
+                        <div class="gmail-toolbar-right">
+                            <label class="board-search gmail-search-box">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
+                                <input id="gmailSearchInput" type="search" placeholder="Search Gmail (e.g. from:hr interview)…" aria-label="Search Gmail">
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- 2-PANE INBOX LIST + FULL MESSAGE READER & ACTION CONSOLE -->
+                    <div class="gmail-workbench">
+                        <div class="scheduler-board-card gmail-list-pane">
+                            <div class="gmail-message-list" id="gmailMessageList"></div>
+                            <div class="timeline-empty" id="gmailEmptyState">
+                                <h3>Connect Gmail for full inbox control</h3>
+                                <p>Click <strong>Connect Gmail</strong> above to read recent emails, send approved replies, archive/star/trash messages, and auto-add events to Google Calendar.</p>
+                            </div>
+                        </div>
+
+                        <div class="scheduler-board-card gmail-reader-pane" id="gmailReaderPane">
+                            <div class="timeline-empty" id="gmailReaderPlaceholder">
+                                <h3>Select an email to read &amp; take action</h3>
+                                <p>Pick any message on the left to read the full thread, draft an AI reply (with send approval), extract events to Google Calendar, or organize labels.</p>
+                            </div>
+                            <div class="gmail-reader-content" id="gmailReaderContent" hidden></div>
                         </div>
                     </div>
                 </div>

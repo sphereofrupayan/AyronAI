@@ -537,22 +537,39 @@ function switchWorkspaceView(view, options = {}) {
     setMobileSidebarOpen(false);
     const smartSection = document.querySelector("#smartSchedulerSection");
     const openSmartBtn = document.querySelector("#openSmartSchedulerBtn");
+    const gmailSection = document.querySelector("#gmailStudioSection");
+    const openGmailBtn = document.querySelector("#openGmailStudioBtn");
 
-    if (view === "smart-scheduler") {
+    if (view === "gmail") {
         chatWorkspaceView.hidden = true;
         schedulerSection.hidden = true;
+        if (smartSection) smartSection.hidden = true;
+        if (gmailSection) gmailSection.hidden = false;
+        newChatBtn.classList.remove("active");
+        openSchedulerBtn.classList.remove("active");
+        if (openSmartBtn) openSmartBtn.classList.remove("active");
+        if (openGmailBtn) openGmailBtn.classList.add("active");
+        workspaceViewLabel.textContent = "Gmail";
+        window.dispatchEvent(new CustomEvent("ayron-open-gmail-studio", { detail: options }));
+    } else if (view === "smart-scheduler") {
+        chatWorkspaceView.hidden = true;
+        schedulerSection.hidden = true;
+        if (gmailSection) gmailSection.hidden = true;
         if (smartSection) smartSection.hidden = false;
         newChatBtn.classList.remove("active");
         openSchedulerBtn.classList.remove("active");
+        if (openGmailBtn) openGmailBtn.classList.remove("active");
         if (openSmartBtn) openSmartBtn.classList.add("active");
         workspaceViewLabel.textContent = "Timetable";
         window.dispatchEvent(new CustomEvent("ayron-open-smart-scheduler", { detail: options }));
     } else if (view === "scheduler") {
         chatWorkspaceView.hidden = true;
         if (smartSection) smartSection.hidden = true;
+        if (gmailSection) gmailSection.hidden = true;
         schedulerSection.hidden = false;
         newChatBtn.classList.remove("active");
         if (openSmartBtn) openSmartBtn.classList.remove("active");
+        if (openGmailBtn) openGmailBtn.classList.remove("active");
         openSchedulerBtn.classList.add("active");
         workspaceViewLabel.textContent = "Automations";
         if (options.tab) switchSchedulerTab(options.tab);
@@ -569,9 +586,11 @@ function switchWorkspaceView(view, options = {}) {
     } else {
         schedulerSection.hidden = true;
         if (smartSection) smartSection.hidden = true;
+        if (gmailSection) gmailSection.hidden = true;
         chatWorkspaceView.hidden = false;
         openSchedulerBtn.classList.remove("active");
         if (openSmartBtn) openSmartBtn.classList.remove("active");
+        if (openGmailBtn) openGmailBtn.classList.remove("active");
         newChatBtn.classList.add("active");
         const hasMessages = chatThread.classList.contains("active");
         workspaceViewLabel.textContent = hasMessages ? "Active Chat" : "Chat";
@@ -1067,6 +1086,36 @@ async function sendMessage(messageOverride) {
     const rawMessage = (messageOverride || textInput.value).trim();
     const hasAttachedImages = Boolean(!messageOverride && window.ayronHomeCalendarAgent?.hasAttachments?.());
     if ((!rawMessage && !hasAttachedImages) || isSending) return;
+
+    // Conversational Gmail Controller inside Home & Build (Inbox actions, approval-gated direct send/reply, auto-Calendar)
+    if (
+        !messageOverride &&
+        !hasAttachedImages &&
+        activeComposerMode === "chat" &&
+        window.ayronGmail?.shouldInterceptChat?.(rawMessage)
+    ) {
+        isSending = true;
+        sendBtn.disabled = true;
+        textInput.value = "";
+        resizeInput();
+        addToHistory(rawMessage);
+        try {
+            await window.ayronGmail.handleChatPrompt({
+                rawMessage,
+                appendMessage,
+                renderAssistantMarkdown,
+                conversationHistory,
+                responseText,
+                chatThread
+            });
+        } finally {
+            isSending = false;
+            sendBtn.disabled = false;
+            textInput.focus();
+            chatThread.scrollTop = chatThread.scrollHeight;
+        }
+        return;
+    }
 
     // Unified Home & Build Calendar, Timetable & Multimodal Vision Agent (stays directly inside Home & Build!)
     if (
@@ -2529,7 +2578,9 @@ composerToolsMenu.addEventListener("click", event => {
 
     const action = option.dataset.composerAction;
     closeComposerTools(true);
-    if (action === "upload-image") {
+    if (action === "gmail-studio") {
+        switchWorkspaceView("gmail");
+    } else if (action === "upload-image") {
         window.ayronHomeCalendarAgent?.openImagePicker?.();
     } else if (action === "connect-gcal") {
         window.ayronHomeCalendarAgent?.connectCalendar?.();

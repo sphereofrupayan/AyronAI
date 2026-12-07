@@ -61,6 +61,16 @@ from smart_scheduler import (
     update_google_calendar_task_completion,
     verify_oauth_state_token,
 )
+from gmail_agent import (
+    create_gmail_draft,
+    execute_gmail_message_action,
+    get_gmail_profile,
+    get_single_gmail_message,
+    issue_send_approval_token,
+    list_recent_gmail_messages,
+    run_gmail_workspace_agent,
+    send_approved_gmail_message,
+)
 
 
 env_path = Path(__file__).parent / ".env"
@@ -1696,6 +1706,412 @@ def gmail_draft_reply():
         "savedToGmail": True,
         "draftId": created.get("draftId"),
         "gmailDraftUrl": created.get("gmailDraftUrl"),
+    })
+
+
+# ----------------------------------------------------------------------------
+# Full Gmail Control + Mandatory Send Approval + Auto-Calendar Extraction APIs
+# ----------------------------------------------------------------------------
+
+@app.get("/api/gmail/messages")
+@require_firebase_user
+def gmail_list_messages_route():
+    token = _resolve_request_calendar_token()
+    if not token:
+        return jsonify({"error": "Connect Gmail first.", "needsAuth": True}), 401
+
+    query = request.args.get("q", "").strip()
+    label = request.args.get("label", "INBOX").strip().upper()
+    try:
+        max_results = max(1, min(25, int(request.args.get("maxResults") or 12)))
+    except ValueError:
+        max_results = 12
+
+    label_ids = None if query else ([label] if label and label != "ALL" else None)
+    try:
+        messages = list_recent_gmail_messages(
+            access_token=token,
+            query=query,
+            label_ids=label_ids,
+            max_results=max_results,
+            include_full_body=True,
+        )
+        return jsonify({"messages": messages})
+    except PermissionError as exc:
+        return jsonify({"error": str(exc), "needsAuth": True, "needsGmailScope": True}), 401
+    except requests.RequestException:
+        logger.exception("Failed listing Gmail messages.")
+        return jsonify({"error": "Could not load Gmail inbox right now."}), 502
+
+
+@app.get("/api/gmail/messages/<message_id>")
+@require_firebase_user
+def gmail_get_message_route(message_id):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", message_id):
+        return jsonify({"error": "Invalid message ID."}), 400
+    token = _resolve_request_calendar_token()
+    if not token:
+        return jsonify({"error": "Connect Gmail first.", "needsAuth": True}), 401
+    try:
+        msg = get_single_gmail_message(access_token=token, message_id=message_id)
+        return jsonify({"message": msg})
+    except PermissionError as exc:
+        return jsonify({"error": str(exc), "needsAuth": True, "needsGmailScope": True}), 401
+    except requests.RequestException:
+        logger.exception("Failed fetching Gmail message.")
+        return jsonify({"error": "Could not read that email."}), 502
+
+
+@app.post("/api/gmail/messages/<message_id>/action")
+@require_firebase_user
+def gmail_message_action_route(message_id):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", message_id):
+        return jsonify({"error": "Invalid message ID."}), 400
+    token = _resolve_request_calendar_token()
+    if not token:
+        return jsonify({"error": "Connect Gmail first.", "needsAuth": True}), 401
+
+    data = request.get_json(silent=True) or {}
+    action = str(data.get("action") or "").strip().lower()
+    if not action:
+        return jsonify({"error": "Specify a Gmail action."}), 400
+
+    try:
+        res = execute_gmail_message_action(
+            access_token=token,
+            message_id=message_id,
+            action=action,
+        )
+        return jsonify(res)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except PermissionError as exc:
+        return jsonify({"error": str(exc), "needsAuth": True, "needsGmailScope": True}), 401
+    except requests.RequestException:
+        logger.exception("Failed modifying Gmail message.")
+        return jsonify({"error": "Could not apply that Gmail action. Reconnect Gmail with full modify permission."}), 502
+
+
+@app.post("/api/gmail/prepare-send")
+@require_firebase_user
+def gmail_prepare_send_route():
+    """
+    Prepares a direct email or reply proposal with a signed user-approval token.
+    Optionally drafts/refines the body with Gemini when `aiPrompt` is provided.
+    Never transmits the email without a subsequent approved `/api/gmail/send` call.
+    """
+    uid = _current_uid()
+    data = request.get_json(silent=True) or {}
+    to_addr = str(data.get("to") or "").strip()
+    cc_addr = str(data.get("cc") or "").strip()
+    subject = str(data.get("subject") or "").strip()
+    body = str(data.get("body") or "").strip()
+    ai_prompt = str(data.get("aiPrompt") or "").strip()[:2000]
+    thread_id = str(data.get("threadId") or "").strip() or None
+    in_reply_to = str(data.get("inReplyTo") or "").strip() or None
+    references = str(data.get("references") or "").strip() or None
+
+    if ai_prompt and not body:
+        item_stub = {
+            "from": to_addr,
+            "fromEmail": to_addr,
+            "subject": subject or ai_prompt[:80],
+            "summary": "",
+            "bodyPreview": str(data.get("replyContext") or "")[:1200],
+        }
+        body = gmail.generate_reply_draft(
+            item_stub,
+            instructions=ai_prompt,
+            gemini_key=_resolve_request_gemini_key(),
+            fallback_llm=ask_groq if os.getenv("GROQ_API_KEY") else None,
+        )
+        if not subject:
+            subject = ai_prompt[:64].strip().rstrip(".")
+
+    return jsonify({
+        "proposal": {
+            "proposalId": f"mail-{secrets.token_hex(4)}",
+            "to": to_addr,
+            "cc": cc_addr,
+            "subject": subject,
+            "body": body,
+            "threadId": thread_id,
+            "inReplyTo": in_reply_to,
+            "references": references,
+            "requiresApproval": True,
+            "approvalToken": issue_send_approval_token(uid),
+        }
+    })
+
+
+@app.post("/api/gmail/save-draft")
+@require_firebase_user
+def gmail_save_direct_draft_route():
+    token = _resolve_request_calendar_token()
+    if not token:
+        return jsonify({"error": "Connect Gmail first.", "needsAuth": True}), 401
+
+    data = request.get_json(silent=True) or {}
+    to_addr = str(data.get("to") or "").strip()
+    cc_addr = str(data.get("cc") or "").strip() or None
+    subject = str(data.get("subject") or "(No Subject)").strip()
+    body = str(data.get("body") or "").strip()
+    thread_id = str(data.get("threadId") or "").strip() or None
+    in_reply_to = str(data.get("inReplyTo") or "").strip() or None
+    references = str(data.get("references") or "").strip() or None
+
+    if not to_addr:
+        return jsonify({"error": "Enter a recipient email address (To) to save draft."}), 400
+
+    try:
+        res = create_gmail_draft(
+            access_token=token,
+            to=to_addr,
+            cc=cc_addr,
+            subject=subject,
+            body=body,
+            thread_id=thread_id,
+            in_reply_to=in_reply_to,
+            references=references,
+        )
+        return jsonify({"saved": True, **res})
+    except PermissionError as exc:
+        return jsonify({"error": str(exc), "needsAuth": True, "needsGmailScope": True}), 401
+    except requests.RequestException:
+        logger.exception("Failed creating Gmail draft.")
+        return jsonify({"error": "Could not save draft to Gmail right now."}), 502
+
+
+@app.post("/api/gmail/send")
+@require_firebase_user
+def gmail_send_approved_route():
+    """
+    Transmits a direct email or reply ONLY when `approved: true` and a valid
+    HMAC-signed `approvalToken` issued to this authenticated user are supplied.
+    """
+    token = _resolve_request_calendar_token()
+    if not token:
+        return jsonify({"error": "Connect Gmail before sending.", "needsAuth": True}), 401
+
+    uid = _current_uid()
+    data = request.get_json(silent=True) or {}
+    approved = data.get("approved") is True
+    approval_token = str(data.get("approvalToken") or "").strip()
+
+    try:
+        sent = send_approved_gmail_message(
+            access_token=token,
+            uid=uid,
+            approved_by_user=approved,
+            approval_token=approval_token,
+            to=str(data.get("to") or "").strip(),
+            cc=str(data.get("cc") or "").strip() or None,
+            bcc=str(data.get("bcc") or "").strip() or None,
+            subject=str(data.get("subject") or "").strip(),
+            body=str(data.get("body") or ""),
+            thread_id=str(data.get("threadId") or "").strip() or None,
+            in_reply_to=str(data.get("inReplyTo") or "").strip() or None,
+            references=str(data.get("references") or "").strip() or None,
+        )
+        return jsonify({"sent": True, **sent})
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except PermissionError as exc:
+        err_text = str(exc)
+        is_approval_err = "approval is required" in err_text.lower()
+        return jsonify({
+            "error": err_text,
+            "needsAuth": not is_approval_err,
+            "needsGmailScope": not is_approval_err,
+        }), (403 if is_approval_err else 401)
+    except requests.RequestException:
+        logger.exception("Failed sending approved Gmail message.")
+        return jsonify({
+            "error": "Gmail send failed. Click 'Connect Gmail' to grant send permission and try again."
+        }), 502
+
+
+@app.post("/api/gmail/extract-to-calendar")
+@require_firebase_user
+def gmail_extract_to_calendar_route():
+    """
+    Extracts schedule/meeting/quiz/deadline events from a specific email (or recent inbox)
+    and AUTOMATICALLY adds them to Google Calendar.
+    """
+    token = _resolve_request_calendar_token()
+    if not token:
+        return jsonify({"error": "Connect Gmail & Google Calendar first.", "needsAuth": True}), 401
+    api_key = _resolve_request_gemini_key()
+    if not api_key:
+        return jsonify({"error": "Gemini API key is not configured.", "needsGeminiKey": True}), 503
+
+    data = request.get_json(silent=True) or {}
+    offset, tz_name = _tz_from(data)
+    uid = _current_uid()
+    message_id = str(data.get("messageId") or "").strip()
+
+    try:
+        if message_id:
+            target_emails = [get_single_gmail_message(access_token=token, message_id=message_id)]
+        else:
+            target_emails = list_recent_gmail_messages(
+                access_token=token,
+                query=str(data.get("query") or "newer_than:7d -category:promotions -category:social"),
+                max_results=10,
+                include_full_body=True,
+            )
+
+        agent_res = run_gmail_workspace_agent(
+            api_key=api_key,
+            uid=uid,
+            user_prompt="Extract all concrete meetings, interviews, classes, quizzes, exams, flights, or deadlines from these email(s) to add automatically to my Google Calendar.",
+            recent_emails=target_emails,
+            utc_offset_minutes=offset,
+            timezone_name=tz_name,
+            preferred_model=str(data.get("model") or "").strip() or None,
+        )
+        extracted_events = agent_res["extractedCalendarEvents"]
+        if not extracted_events:
+            return jsonify({
+                "syncedEvents": [],
+                "syncedCount": 0,
+                "reply": agent_res["reply"] or "No concrete calendar dates/times were found in the selected email(s).",
+            })
+
+        sync_res = sync_rich_events_to_google_calendar(
+            access_token=token,
+            events_to_create=extracted_events,
+            timezone_name=tz_name,
+        )
+        if message_id and sync_res["syncedEvents"]:
+            gmail.mark_added(
+                uid,
+                message_id,
+                sync_res["syncedEvents"][0].get("htmlLink") or "added",
+                firestore_getter=get_firestore_client,
+            )
+        return jsonify({
+            "syncedEvents": sync_res["syncedEvents"],
+            "syncedCount": len(sync_res["syncedEvents"]),
+            "errors": sync_res["errors"],
+            "reply": agent_res["reply"],
+        })
+    except PermissionError as exc:
+        return jsonify({"error": str(exc), "needsAuth": True, "needsGmailScope": True}), 401
+    except Exception:
+        logger.exception("Failed extracting email event to Google Calendar.")
+        return jsonify({"error": "Could not extract events from email right now."}), 500
+
+
+@app.post("/api/gmail/agent")
+@require_firebase_user
+def gmail_conversational_agent_route():
+    """
+    Full conversational Gmail + Auto-Calendar + Approval controller for Home & Build chat
+    and Gmail Command Center.
+    - Reads/searches recent emails
+    - Executes mailbox actions (star, archive, mark read/unread, trash)
+    - Automatically adds detected email events to Google Calendar
+    - Drafts direct emails & replies as Pending Approval Cards (NEVER sends without user click!)
+    """
+    api_key = _resolve_request_gemini_key()
+    if not api_key:
+        return jsonify({"error": "Gemini API key is required.", "needsGeminiKey": True}), 503
+
+    uid = _current_uid()
+    data = request.get_json(silent=True) or {}
+    prompt = str(data.get("message") or "").strip()[:4000]
+    query = str(data.get("query") or "").strip()
+    auto_calendar = data.get("autoAddCalendar", True) is not False
+    offset, tz_name = _tz_from(data)
+
+    if not prompt:
+        return jsonify({"error": "Enter a Gmail instruction or email prompt."}), 400
+
+    token = _resolve_request_calendar_token()
+    recent_emails = []
+    gmail_connected = False
+    needs_gmail_auth = False
+
+    if token:
+        try:
+            recent_emails = list_recent_gmail_messages(
+                access_token=token,
+                query=query,
+                label_ids=None if query else ["INBOX"],
+                max_results=12,
+                include_full_body=True,
+            )
+            gmail_connected = True
+        except PermissionError:
+            needs_gmail_auth = True
+        except requests.RequestException:
+            logger.warning("Could not prefetch recent emails in /api/gmail/agent.")
+    else:
+        needs_gmail_auth = True
+
+    try:
+        agent_out = run_gmail_workspace_agent(
+            api_key=api_key,
+            uid=uid,
+            user_prompt=prompt,
+            recent_emails=recent_emails,
+            utc_offset_minutes=offset,
+            timezone_name=tz_name,
+            preferred_model=str(data.get("model") or "").strip() or None,
+        )
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 502
+    except Exception:
+        logger.exception("Gmail workspace agent failed.")
+        return jsonify({"error": "Could not process that Gmail request right now."}), 500
+
+    # Execute non-send mailbox mutations (star, mark_read, archive, trash, etc.) if connected
+    executed_mutations = []
+    mutation_errors = []
+    if gmail_connected and token and agent_out["mailboxMutations"]:
+        for mut in agent_out["mailboxMutations"]:
+            mid = str(mut.get("message_id") or "").strip()
+            act = str(mut.get("action") or "").strip()
+            if not mid or not act:
+                continue
+            try:
+                res = execute_gmail_message_action(access_token=token, message_id=mid, action=act)
+                executed_mutations.append({
+                    **res,
+                    "subject": mut.get("subject_preview") or "",
+                })
+            except Exception as exc:
+                mutation_errors.append(f"Could not {act} '{mut.get('subject_preview', mid)}': {exc}")
+
+    # Automatically add extracted email events to Google Calendar when enabled & connected!
+    synced_calendar_events = []
+    calendar_errors = []
+    extracted_cal = agent_out["extractedCalendarEvents"]
+    if auto_calendar and token and extracted_cal:
+        try:
+            cal_res = sync_rich_events_to_google_calendar(
+                access_token=token,
+                events_to_create=extracted_cal,
+                timezone_name=tz_name,
+            )
+            synced_calendar_events = cal_res["syncedEvents"]
+            calendar_errors = cal_res["errors"]
+        except PermissionError:
+            calendar_errors.append("Reconnect Google Calendar permission to auto-add extracted events.")
+
+    return jsonify({
+        "intent": agent_out["intent"],
+        "reply": agent_out["reply"],
+        "gmailConnected": gmail_connected,
+        "needsGmailAuth": needs_gmail_auth,
+        "emailProposals": agent_out["emailProposals"],
+        "executedMutations": executed_mutations,
+        "calendarEvents": synced_calendar_events if synced_calendar_events else extracted_cal,
+        "calendarSyncedCount": len(synced_calendar_events),
+        "recentEmails": recent_emails[:8],
+        "warnings": mutation_errors + calendar_errors,
+        "modelUsed": agent_out["modelUsed"],
     })
 
 
