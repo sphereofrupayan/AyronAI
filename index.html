@@ -1,14 +1,14 @@
 ﻿<!DOCTYPE html>
-<html lang="en" data-theme="minecraft">
+<html lang="en" data-theme="orchestrate">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#121417">
-    <title>Ayron — Minecraft AI Crafting Studio</title>
+    <meta name="theme-color" content="#F4F2EA">
+    <title>Ayron — AI Workspace Studio</title>
     <link rel="shortcut icon" type="image/x-icon" href="R.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -167,8 +167,8 @@
                         <span class="pulse-dot" aria-hidden="true"></span>
                         <span class="workspace-current" id="workspaceViewLabel">Chat</span>
                     </div>
-                    <div class="mc-xp-hud" aria-hidden="true" title="Ayron Crafting Studio · Emerald Tier">
-                        <span class="mc-xp-lvl">LVL 99</span>
+                    <div class="mc-xp-hud" aria-hidden="true" title="Ayron Studio · Verified">
+                        <span class="mc-xp-lvl">STUDIO LIVE</span>
                         <span class="mc-xp-bar"><i></i></span>
                     </div>
                 </div>
@@ -246,6 +246,22 @@
                     </section>
 
                     <div class="composer-area" id="composerArea">
+                        <!-- CHATGPT-STYLE ANIMATED VOICE CHAT ORB HUD -->
+                        <div class="voice-orb-hud" id="voiceOrbHud" hidden aria-live="polite">
+                            <div class="voice-orb-stage">
+                                <div class="voice-orb-halo" aria-hidden="true"></div>
+                                <div class="voice-orb-ring" aria-hidden="true"></div>
+                                <button class="voice-orb-sphere" id="voiceOrbBtn" type="button" aria-label="Tap orb to speak or stop" title="Tap orb to speak or stop">
+                                    <span class="voice-orb-clouds" aria-hidden="true"></span>
+                                    <span class="voice-orb-core" aria-hidden="true"></span>
+                                </button>
+                            </div>
+                            <div class="voice-orb-meta">
+                                <span class="voice-orb-state" id="voiceOrbState">Listening…</span>
+                                <span class="voice-orb-hint" id="voiceOrbHint">Speak naturally or type below — Ayron replies in text &amp; voice</span>
+                            </div>
+                        </div>
+
                         <div class="composer" id="textInputContainer">
                             <div class="composer-tools-menu" id="composerToolsMenu" role="menu" aria-label="Quick actions" hidden>
                                 <button class="composer-tool-option" type="button" role="menuitem" data-composer-action="gmail-studio">
@@ -305,9 +321,16 @@
                                 </div>
 
                                 <div class="composer-actions">
-                                    <button class="composer-icon voice-button" id="btn" type="button" aria-label="Voice input" title="Voice input">
+                                    <button class="composer-icon voice-speech-toggle" id="voiceSpeechToggleBtn" type="button" aria-pressed="true" title="Toggle spoken voice replies">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"></path><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                                        <span>Voice</span>
+                                    </button>
+                                    <button class="composer-icon voice-button" id="btn" type="button" aria-label="Voice chat" title="Start Voice Chat">
                                         <img src="mic.svg" alt="">
                                         <span id="content" class="visually-hidden">Speak</span>
+                                    </button>
+                                    <button class="composer-icon voice-close-btn" id="voiceCloseBtn" type="button" hidden aria-label="Exit voice chat" title="Exit voice chat">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
                                     </button>
                                     <button class="send-button" id="sendBtn" type="button" aria-label="Send prompt" title="Send prompt">
                                         <span id="sendBtnLabel">Send</span>
