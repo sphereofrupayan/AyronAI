@@ -4155,3 +4155,99 @@ summary:focus-visible {
         width: 100%;
     }
 }
+
+/* ======================== INLINE CHAT IMAGE STUDIO & EDITOR ======================== */
+.chat-image-studio-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 560px;
+}
+.chat-image-caption {
+    margin: 0;
+    color: #cbd5e1;
+    font-size: 12px;
+}
+.chat-image-stage {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: #090d16;
+}
+.chat-image-stage img {
+    display: block;
+    width: 100%;
+    max-height: 440px;
+    object-fit: contain;
+    transition: filter .15s ease, transform .18s ease;
+}
+.chat-image-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+.chat-image-ai-edit {
+    display: flex;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: 10px;
+    background: rgba(11, 16, 28, 0.92);
+}
+.chat-image-ai-edit input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 11px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: #080c15;
+    color: #f8fafc;
+    font-size: 12.5px;
+}
+.chat-image-ai-edit .deploy-routine-btn {
+    flex: 0 0 auto;
+    height: 36px;
+    padding: 0 14px;
+    font-size: 12px;
+}
+.chat-image-adjust-box {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background: rgba(11, 16, 28, 0.92);
+}
+.adjust-presets-row,
+.adjust-transform-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.adjust-sliders-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+.adjust-slider-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #94a3b8;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+}
+.adjust-slider-item input[type="range"] {
+    width: 100%;
+    accent-color: var(--cyan);
+}
+@media (max-width: 680px) {
+    .adjust-sliders-grid {
+        grid-template-columns: 1fr;
+    }
+    .chat-image-ai-edit {
+        flex-direction: column;
+    }
+}

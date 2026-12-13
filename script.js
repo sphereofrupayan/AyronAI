@@ -996,6 +996,7 @@ function appendMessage(role, text, pending = false) {
 function startNewChat(options = {}) {
     const notifyServer = options.notifyServer !== false;
     conversationHistory = [];
+    lastGeneratedImageContext = { dataUrl: null, prompt: "" };
     activeSessionId = null;
     awaitingNewChat = true;
     chatThread.replaceChildren();
@@ -1082,14 +1083,379 @@ function deriveRoutineTitle(promptText) {
     return `${cleaned.slice(0, 44).trim()}…`;
 }
 
-async function sendMessage(messageOverride) {
+let lastGeneratedImageContext = { dataUrl: null, prompt: "" };
+
+function shouldInterceptImagePrompt(rawText) {
+    const text = (rawText || "").trim();
+    if (!text) return false;
+
+    // Never hijack scheduling, Gmail, code, or explanation questions
+    if (/\b(explain|how does|what is|why does|code|python|javascript|sql|schedule|timetable|calendar|gmail|email|quiz)\b/i.test(text) &&
+        !/\b(create|generate|make|draw|render|edit)\b.*\b(image|picture|photo|logo|wallpaper|illustration|artwork|poster)\b/i.test(text)) {
+        return false;
+    }
+
+    const createPattern = /\b(create|generate|make|draw|render|design|produce|show me)\b\s+(?:a|an|the|me\s+a|me\s+an)?\s*(?:[a-z0-9-]+\s+){0,3}(image|picture|photo|photograph|illustration|artwork|wallpaper|logo|poster|icon|portrait|avatar|painting|sketch)\b/i;
+    const directPrefix = /^(generate|create|draw|render|make)\s+(image|picture|photo)\b/i;
+    const editWithExisting = Boolean(lastGeneratedImageContext.dataUrl) &&
+        /\b(edit|modify|change|update|make|turn|convert|add|remove|replace|adjust|darken|brighten)\b.*\b(image|picture|photo|it|this|background|color|lighting|sky|desk|style)\b/i.test(text);
+
+    return createPattern.test(text) || directPrefix.test(text) || editWithExisting;
+}
+
+function renderInteractiveGeneratedImage(container, imageUrl, promptText, { inChat = true } = {}) {
+    container.replaceChildren();
+    lastGeneratedImageContext = { dataUrl: imageUrl, prompt: promptText };
+
+    const card = document.createElement("div");
+    card.className = "chat-image-studio-card";
+
+    if (inChat) {
+        const cap = document.createElement("p");
+        cap.className = "chat-image-caption";
+        cap.textContent = `Generated image for: "${promptText}"`;
+        card.appendChild(cap);
+    }
+
+    const stage = document.createElement("div");
+    stage.className = "chat-image-stage";
+    const imgEl = document.createElement("img");
+    imgEl.src = imageUrl;
+    imgEl.alt = promptText || "Generated image";
+    stage.appendChild(imgEl);
+    card.appendChild(stage);
+
+    const actions = document.createElement("div");
+    actions.className = "chat-image-actions";
+
+    const downloadBtn = document.createElement("button");
+    downloadBtn.className = "tl-btn run-now";
+    downloadBtn.type = "button";
+    downloadBtn.textContent = "⬇ Download";
+
+    const aiEditToggleBtn = document.createElement("button");
+    aiEditToggleBtn.className = "tl-btn";
+    aiEditToggleBtn.type = "button";
+    aiEditToggleBtn.textContent = "✦ AI Edit";
+
+    const adjustToggleBtn = document.createElement("button");
+    adjustToggleBtn.className = "tl-btn";
+    adjustToggleBtn.type = "button";
+    adjustToggleBtn.textContent = "🎛 Adjust & Crop/Filter";
+
+    const regenBtn = document.createElement("button");
+    regenBtn.className = "tl-btn";
+    regenBtn.type = "button";
+    regenBtn.textContent = "↻ Regenerate";
+
+    actions.append(downloadBtn, aiEditToggleBtn, adjustToggleBtn, regenBtn);
+    card.appendChild(actions);
+
+    // Inline AI Edit Drawer
+    const aiEditBox = document.createElement("div");
+    aiEditBox.className = "chat-image-ai-edit";
+    aiEditBox.hidden = true;
+    const aiEditInput = document.createElement("input");
+    aiEditInput.type = "text";
+    aiEditInput.maxLength = 800;
+    aiEditInput.placeholder = "Describe changes (e.g. 'Make the laptop silver, add warm sunset lighting')…";
+    const aiEditApplyBtn = document.createElement("button");
+    aiEditApplyBtn.className = "deploy-routine-btn";
+    aiEditApplyBtn.type = "button";
+    aiEditApplyBtn.textContent = "Apply AI Edit";
+    aiEditBox.append(aiEditInput, aiEditApplyBtn);
+    card.appendChild(aiEditBox);
+
+    // Inline Visual Filter & Transform Editor
+    const adjustBox = document.createElement("div");
+    adjustBox.className = "chat-image-adjust-box";
+    adjustBox.hidden = true;
+
+    const editState = {
+        brightness: 100,
+        contrast: 100,
+        saturate: 100,
+        grayscale: 0,
+        sepia: 0,
+        rotateDeg: 0,
+        flipX: 1
+    };
+
+    const applyCssPreview = () => {
+        imgEl.style.filter = `brightness(${editState.brightness}%) contrast(${editState.contrast}%) saturate(${editState.saturate}%) grayscale(${editState.grayscale}%) sepia(${editState.sepia}%)`;
+        imgEl.style.transform = `rotate(${editState.rotateDeg}deg) scaleX(${editState.flipX})`;
+    };
+
+    const exportEditedDataUrl = () => new Promise(resolve => {
+        const loader = new Image();
+        loader.onload = () => {
+            const rad = (editState.rotateDeg * Math.PI) / 180;
+            const swap = editState.rotateDeg % 180 !== 0;
+            const w = swap ? loader.naturalHeight : loader.naturalWidth;
+            const h = swap ? loader.naturalWidth : loader.naturalHeight;
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.filter = `brightness(${editState.brightness}%) contrast(${editState.contrast}%) saturate(${editState.saturate}%) grayscale(${editState.grayscale}%) sepia(${editState.sepia}%)`;
+            ctx.translate(w / 2, h / 2);
+            ctx.rotate(rad);
+            ctx.scale(editState.flipX, 1);
+            ctx.drawImage(loader, -loader.naturalWidth / 2, -loader.naturalHeight / 2);
+            resolve(canvas.toDataURL("image/png"));
+        };
+        loader.src = imageUrl;
+    });
+
+    const presetRow = document.createElement("div");
+    presetRow.className = "adjust-presets-row";
+    const presets = [
+        { label: "Original", vals: { brightness: 100, contrast: 100, saturate: 100, grayscale: 0, sepia: 0 } },
+        { label: "Vivid", vals: { brightness: 105, contrast: 118, saturate: 138, grayscale: 0, sepia: 0 } },
+        { label: "Crisp", vals: { brightness: 103, contrast: 125, saturate: 110, grayscale: 0, sepia: 0 } },
+        { label: "B&W", vals: { brightness: 105, contrast: 120, saturate: 0, grayscale: 100, sepia: 0 } },
+        { label: "Warm", vals: { brightness: 104, contrast: 108, saturate: 115, grayscale: 0, sepia: 32 } }
+    ];
+
+    const sliders = {};
+    const makeSlider = (labelText, key, min, max) => {
+        const wrap = document.createElement("label");
+        wrap.className = "adjust-slider-item";
+        const span = document.createElement("span");
+        span.textContent = `${labelText}: ${editState[key]}%`;
+        const range = document.createElement("input");
+        range.type = "range";
+        range.min = String(min);
+        range.max = String(max);
+        range.value = String(editState[key]);
+        range.addEventListener("input", () => {
+            editState[key] = Number(range.value);
+            span.textContent = `${labelText}: ${editState[key]}%`;
+            applyCssPreview();
+        });
+        sliders[key] = { range, span, labelText };
+        wrap.append(span, range);
+        return wrap;
+    };
+
+    const syncSliderInputs = () => {
+        Object.values(sliders).forEach(({ range, span, labelText }, idx) => {
+            const key = ["brightness", "contrast", "saturate"][idx];
+            range.value = String(editState[key]);
+            span.textContent = `${labelText}: ${editState[key]}%`;
+        });
+    };
+
+    presets.forEach(p => {
+        const b = document.createElement("button");
+        b.className = "tt-mini-btn";
+        b.type = "button";
+        b.textContent = p.label;
+        b.addEventListener("click", () => {
+            Object.assign(editState, p.vals);
+            syncSliderInputs();
+            applyCssPreview();
+        });
+        presetRow.appendChild(b);
+    });
+
+    const sliderGrid = document.createElement("div");
+    sliderGrid.className = "adjust-sliders-grid";
+    sliderGrid.append(
+        makeSlider("Brightness", "brightness", 50, 160),
+        makeSlider("Contrast", "contrast", 50, 170),
+        makeSlider("Saturation", "saturate", 0, 200)
+    );
+
+    const transformRow = document.createElement("div");
+    transformRow.className = "adjust-transform-row";
+    const rotBtn = document.createElement("button");
+    rotBtn.className = "tt-mini-btn";
+    rotBtn.type = "button";
+    rotBtn.textContent = "↻ Rotate 90°";
+    rotBtn.addEventListener("click", () => {
+        editState.rotateDeg = (editState.rotateDeg + 90) % 360;
+        applyCssPreview();
+    });
+
+    const flipBtn = document.createElement("button");
+    flipBtn.className = "tt-mini-btn";
+    flipBtn.type = "button";
+    flipBtn.textContent = "⇄ Flip";
+    flipBtn.addEventListener("click", () => {
+        editState.flipX *= -1;
+        applyCssPreview();
+    });
+
+    const resetBtn = document.createElement("button");
+    resetBtn.className = "tt-mini-btn";
+    resetBtn.type = "button";
+    resetBtn.textContent = "↺ Reset";
+    resetBtn.addEventListener("click", () => {
+        Object.assign(editState, { brightness: 100, contrast: 100, saturate: 100, grayscale: 0, sepia: 0, rotateDeg: 0, flipX: 1 });
+        syncSliderInputs();
+        applyCssPreview();
+    });
+
+    transformRow.append(rotBtn, flipBtn, resetBtn);
+    adjustBox.append(presetRow, sliderGrid, transformRow);
+    card.appendChild(adjustBox);
+
+    downloadBtn.addEventListener("click", async () => {
+        const hasEdits = editState.brightness !== 100 || editState.contrast !== 100 || editState.saturate !== 100 ||
+            editState.grayscale !== 0 || editState.sepia !== 0 || editState.rotateDeg !== 0 || editState.flipX !== 1;
+        const href = hasEdits ? await exportEditedDataUrl() : imageUrl;
+        const link = document.createElement("a");
+        link.href = href;
+        link.download = `ayron-image-${Date.now().toString(36)}.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        showToast(hasEdits ? "Downloaded edited image!" : "Image downloaded!");
+    });
+
+    aiEditToggleBtn.addEventListener("click", () => {
+        aiEditBox.hidden = !aiEditBox.hidden;
+        if (!aiEditBox.hidden) aiEditInput.focus();
+    });
+
+    adjustToggleBtn.addEventListener("click", () => {
+        adjustBox.hidden = !adjustBox.hidden;
+    });
+
+    const runAiEdit = async () => {
+        const editPrompt = aiEditInput.value.trim();
+        if (!editPrompt) {
+            showToast("Describe what to change in the image.");
+            aiEditInput.focus();
+            return;
+        }
+        aiEditApplyBtn.disabled = true;
+        aiEditApplyBtn.textContent = "Editing…";
+        try {
+            const currentImg = await exportEditedDataUrl();
+            const resp = await authenticatedFetch("/api/edit-image", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    prompt: editPrompt,
+                    originalPrompt: promptText,
+                    image: currentImg
+                })
+            });
+            const data = await resp.json();
+            if (!resp.ok || data.error) throw new Error(data.error || "Image edit failed.");
+            if (inChat) {
+                const nextBubble = appendMessage("assistant", "", false);
+                renderInteractiveGeneratedImage(nextBubble.content, data.image, `${promptText} (${editPrompt})`, { inChat: true });
+                chatThread.scrollTop = chatThread.scrollHeight;
+            } else {
+                renderInteractiveGeneratedImage(container, data.image, data.promptUsed || editPrompt, { inChat: false });
+            }
+            aiEditBox.hidden = true;
+            aiEditInput.value = "";
+            showToast("Image updated!");
+        } catch (err) {
+            showToast(err.message || "Could not edit image.");
+        } finally {
+            aiEditApplyBtn.disabled = false;
+            aiEditApplyBtn.textContent = "Apply AI Edit";
+        }
+    };
+
+    aiEditApplyBtn.addEventListener("click", runAiEdit);
+    aiEditInput.addEventListener("keydown", e => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            runAiEdit();
+        }
+    });
+
+    regenBtn.addEventListener("click", async () => {
+        regenBtn.disabled = true;
+        regenBtn.textContent = "Generating…";
+        try {
+            const resp = await authenticatedFetch("/api/generate-image", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ prompt: promptText })
+            });
+            const data = await resp.json();
+            if (!resp.ok || data.error) throw new Error(data.error || "Regeneration failed.");
+            renderInteractiveGeneratedImage(container, data.image, promptText, { inChat });
+            showToast("Generated a new variation!");
+        } catch (err) {
+            showToast(err.message || "Could not regenerate image.");
+            regenBtn.disabled = false;
+            regenBtn.textContent = "↻ Regenerate";
+        }
+    });
+
+    container.appendChild(card);
+}
+
+async function handleChatImagePrompt(rawMessage) {
+    isSending = true;
+    sendBtn.disabled = true;
+    textInput.value = "";
+    resizeInput();
+
+    const isEdit = Boolean(lastGeneratedImageContext.dataUrl) &&
+        /\b(edit|modify|change|update|make|turn|convert|add|remove|replace|adjust|darken|brighten)\b/i.test(rawMessage) &&
+        !/^(create|generate|draw)\s+(an?\s+)?(new\s+)?(hd\s+)?(image|picture|photo)/i.test(rawMessage);
+
+    ensureActiveClientSession(rawMessage);
+    appendMessage("user", rawMessage);
+    const pending = appendMessage("assistant", isEdit ? "Editing image…" : "Generating HD image…", true);
+
+    try {
+        const endpoint = isEdit ? "/api/edit-image" : "/api/generate-image";
+        const body = isEdit
+            ? { prompt: rawMessage, originalPrompt: lastGeneratedImageContext.prompt, image: lastGeneratedImageContext.dataUrl }
+            : { prompt: rawMessage };
+
+        const response = await authenticatedFetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+        });
+        const data = await response.json();
+        if (!response.ok || data.error) throw new Error(data.error || "Image generation failed.");
+
+        pending.content.classList.remove("message-status");
+        const usedPrompt = data.promptUsed || rawMessage;
+        renderInteractiveGeneratedImage(pending.content, data.image, usedPrompt, { inChat: true });
+
+        const summaryText = isEdit
+            ? `Edited image: "${rawMessage}"`
+            : `Generated image for: "${rawMessage}"`;
+        responseText.textContent = summaryText;
+        conversationHistory.push(
+            { role: "user", content: rawMessage },
+            { role: "assistant", content: summaryText }
+        );
+        window.ayronPersistChatTurn?.(rawMessage, summaryText, "image-studio");
+    } catch (error) {
+        pending.content.classList.remove("message-status");
+        pending.content.textContent = `Sorry, I couldn't generate that image. ${error.message}`;
+    } finally {
+        isSending = false;
+        sendBtn.disabled = false;
+        textInput.focus();
+        chatThread.scrollTop = chatThread.scrollHeight;
+    }
+}
+
+async function sendMessage(messageOverride, sendOptions = {}) {
     const rawMessage = (messageOverride || textInput.value).trim();
-    const hasAttachedImages = Boolean(!messageOverride && window.ayronHomeCalendarAgent?.hasAttachments?.());
+    const isFromVoice = Boolean(sendOptions.fromVoice);
+    const allowAgentRouting = !messageOverride || isFromVoice;
+    const hasAttachedImages = Boolean(allowAgentRouting && window.ayronHomeCalendarAgent?.hasAttachments?.());
     if ((!rawMessage && !hasAttachedImages) || isSending) return;
 
     // Conversational Gmail Controller inside Home & Build (Inbox actions, approval-gated direct send/reply, auto-Calendar)
     if (
-        !messageOverride &&
+        allowAgentRouting &&
         !hasAttachedImages &&
         activeComposerMode === "chat" &&
         window.ayronGmail?.shouldInterceptChat?.(rawMessage)
@@ -1108,6 +1474,7 @@ async function sendMessage(messageOverride) {
                 responseText,
                 chatThread
             });
+            if (isFromVoice) speakAssistantText(responseText.textContent);
         } finally {
             isSending = false;
             sendBtn.disabled = false;
@@ -1119,7 +1486,7 @@ async function sendMessage(messageOverride) {
 
     // Unified Home & Build Calendar, Timetable & Multimodal Vision Agent (stays directly inside Home & Build!)
     if (
-        !messageOverride &&
+        allowAgentRouting &&
         window.ayronHomeCalendarAgent &&
         window.ayronHomeCalendarAgent.shouldIntercept(rawMessage, activeComposerMode)
     ) {
@@ -1140,12 +1507,25 @@ async function sendMessage(messageOverride) {
                 responseText,
                 chatThread
             });
+            if (isFromVoice) speakAssistantText(responseText.textContent);
         } finally {
             isSending = false;
             sendBtn.disabled = false;
             textInput.focus();
             chatThread.scrollTop = chatThread.scrollHeight;
         }
+        return;
+    }
+
+    // Inline Image Generation & Editing directly inside Home & Build Chat!
+    if (
+        allowAgentRouting &&
+        !hasAttachedImages &&
+        activeComposerMode === "chat" &&
+        shouldInterceptImagePrompt(rawMessage)
+    ) {
+        await handleChatImagePrompt(rawMessage);
+        if (isFromVoice) speakAssistantText(responseText.textContent);
         return;
     }
 
@@ -1203,6 +1583,7 @@ async function sendMessage(messageOverride) {
         const formattedReply = reply || "I couldn't generate a response. Please try again.";
         await animateAssistantHandwrite(pending.content, formattedReply);
         responseText.textContent = reply || "";
+        if (isFromVoice) speakAssistantText(reply || "");
         conversationHistory.push({ role: "assistant", content: reply || "" });
         if (conversationHistory.length > 24) conversationHistory = conversationHistory.slice(-24);
 
@@ -1224,29 +1605,176 @@ async function sendMessage(messageOverride) {
     }
 }
 
-/* ======================== VOICE INPUT ======================== */
-const speechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+/* ======================== VOICE INPUT & VOICE CHAT ======================== */
+const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
-if (speechRecognition) {
-    recognition = new speechRecognition();
-    recognition.lang = "en-US";
-    recognition.interimResults = false;
-    recognition.onresult = event => {
-        const transcript = event.results[event.resultIndex][0].transcript.trim();
-        textInput.value = transcript;
-        resizeInput();
-        sendMessage(transcript);
-    };
-    recognition.onerror = event => {
-        console.error("Voice input failed:", event.error);
-        showToast(event.error === "not-allowed" ? "Allow microphone access to use voice input." : "Voice input could not start.");
-    };
-    recognition.onend = () => voiceBtn.classList.remove("listening");
-} else {
-    voiceBtn.disabled = true;
-    voiceBtn.title = "Voice input is not supported in this browser";
-    voiceBtn.setAttribute("aria-label", "Voice input is not supported in this browser");
+let isVoiceListening = false;
+let isMediaRecording = false;
+let mediaRecorderInstance = null;
+let mediaAudioChunks = [];
+let activeMicStream = null;
+let voiceFinalTranscript = "";
+let useServerAudioFallback = !SpeechRecognitionCtor;
+
+function speakAssistantText(text) {
+    if (!("speechSynthesis" in window) || !text) return;
+    try {
+        window.speechSynthesis.cancel();
+        const plain = String(text)
+            .replace(/```[\s\S]*?```/g, "")
+            .replace(/[#*_`>|]/g, " ")
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 650);
+        if (!plain) return;
+        const utterance = new SpeechSynthesisUtterance(plain);
+        utterance.rate = 1.03;
+        utterance.pitch = 1.0;
+        window.speechSynthesis.speak(utterance);
+    } catch (_) {
+        // ignore speechSynthesis restrictions
+    }
 }
+
+function setVoiceUiActive(active, statusText = "") {
+    isVoiceListening = active;
+    voiceBtn.classList.toggle("listening", active);
+    voiceBtn.setAttribute("aria-pressed", String(active));
+    voiceBtn.title = active ? "Listening… Click to stop & send" : "Start voice chat";
+    if (statusText) showToast(statusText);
+}
+
+async function startServerAudioRecording() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        showToast("Microphone recording is not supported in this browser. Check HTTPS or permissions.");
+        return;
+    }
+    try {
+        activeMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaAudioChunks = [];
+        const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+            ? "audio/webm;codecs=opus"
+            : (MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "");
+        mediaRecorderInstance = mimeType
+            ? new MediaRecorder(activeMicStream, { mimeType })
+            : new MediaRecorder(activeMicStream);
+
+        mediaRecorderInstance.ondataavailable = event => {
+            if (event.data && event.data.size > 0) mediaAudioChunks.push(event.data);
+        };
+        mediaRecorderInstance.onstop = async () => {
+            isMediaRecording = false;
+            setVoiceUiActive(false);
+            if (activeMicStream) {
+                activeMicStream.getTracks().forEach(t => t.stop());
+                activeMicStream = null;
+            }
+            if (!mediaAudioChunks.length) return;
+            const blob = new Blob(mediaAudioChunks, { type: mediaRecorderInstance?.mimeType || "audio/webm" });
+            mediaAudioChunks = [];
+            if (blob.size < 400) {
+                showToast("Didn't catch any audio. Speak clearly and try again.");
+                return;
+            }
+            showToast("Transcribing voice…");
+            try {
+                const fd = new FormData();
+                fd.append("audio", blob, "voice.webm");
+                const resp = await authenticatedFetch("/api/transcribe-audio", { method: "POST", body: fd });
+                const data = await resp.json();
+                if (!resp.ok || !data.text) {
+                    throw new Error(data.error || "Could not transcribe voice.");
+                }
+                textInput.value = data.text;
+                resizeInput();
+                sendMessage(data.text, { fromVoice: true });
+            } catch (err) {
+                showToast(err.message || "Voice transcription failed.");
+            }
+        };
+
+        mediaRecorderInstance.start();
+        isMediaRecording = true;
+        setVoiceUiActive(true, "🎙 Listening… Click mic again to send");
+    } catch (err) {
+        console.error("Microphone capture failed:", err);
+        setVoiceUiActive(false);
+        showToast(err?.name === "NotAllowedError"
+            ? "Allow microphone access in your browser site settings."
+            : "Could not access your microphone.");
+    }
+}
+
+function stopServerAudioRecording() {
+    if (mediaRecorderInstance && mediaRecorderInstance.state !== "inactive") {
+        mediaRecorderInstance.stop();
+    } else {
+        isMediaRecording = false;
+        setVoiceUiActive(false);
+    }
+}
+
+if (SpeechRecognitionCtor) {
+    recognition = new SpeechRecognitionCtor();
+    recognition.lang = navigator.language || "en-US";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+
+    recognition.onstart = () => {
+        voiceFinalTranscript = "";
+        setVoiceUiActive(true, "🎙 Listening… Speak now");
+    };
+
+    recognition.onresult = event => {
+        let interim = "";
+        let finalized = "";
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+            const chunk = event.results[i][0].transcript;
+            if (event.results[i].isFinal) finalized += `${chunk} `;
+            else interim += chunk;
+        }
+        if (finalized) voiceFinalTranscript += finalized;
+        const preview = `${voiceFinalTranscript}${interim}`.trim();
+        if (preview) {
+            textInput.value = preview;
+            resizeInput();
+        }
+    };
+
+    recognition.onerror = event => {
+        console.warn("SpeechRecognition error:", event.error);
+        setVoiceUiActive(false);
+        if (event.error === "not-allowed" || event.error === "permission-denied") {
+            showToast("Allow microphone access in your browser to use voice chat.");
+            return;
+        }
+        if (event.error === "no-speech") {
+            showToast("No speech detected. Try speaking closer to the mic.");
+            return;
+        }
+        // Automatically switch to MediaRecorder + Whisper/Gemini server transcription if browser speech service fails!
+        if (["network", "service-not-allowed", "audio-capture", "language-not-supported"].includes(event.error)) {
+            useServerAudioFallback = true;
+            startServerAudioRecording();
+        }
+    };
+
+    recognition.onend = () => {
+        const spoken = (voiceFinalTranscript || textInput.value || "").trim();
+        const wasListening = isVoiceListening;
+        setVoiceUiActive(false);
+        if (wasListening && spoken) {
+            voiceFinalTranscript = "";
+            sendMessage(spoken, { fromVoice: true });
+        }
+    };
+}
+
+// Keep voice button enabled across ALL browsers (uses MediaRecorder + /api/transcribe-audio when SpeechRecognition is unavailable)
+voiceBtn.disabled = false;
+voiceBtn.title = "Start voice chat";
+voiceBtn.setAttribute("aria-label", "Start voice chat");
 
 /* ======================== SCHEDULER ENGINE & TIMELINE STUDIO ======================== */
 function parseTimeParts(timeStr) {
@@ -2264,16 +2792,8 @@ function buildConnectedTool(key, initialQuery = "") {
             if (!response.ok || data.error) throw new Error(data.error || "The request could not be completed.");
 
             if (isImage) {
-                result.replaceChildren();
                 result.className = "tool-result generated-image-result";
-                const image = document.createElement("img");
-                image.src = data.image;
-                image.alt = query;
-                const download = document.createElement("a");
-                download.href = data.image;
-                download.download = "ayron-generated-image.jpg";
-                download.textContent = "Download image";
-                result.append(image, download);
+                renderInteractiveGeneratedImage(result, data.image, query, { inChat: false });
             } else if (key === "research") {
                 result.replaceChildren();
                 result.className = "tool-result research-result";
@@ -2801,13 +3321,25 @@ textInput.addEventListener("keydown", event => {
     }
 });
 voiceBtn.addEventListener("click", () => {
-    if (!recognition) return;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (isMediaRecording) {
+        stopServerAudioRecording();
+        return;
+    }
+    if (isVoiceListening && recognition) {
+        recognition.stop();
+        return;
+    }
+    if (useServerAudioFallback || !recognition) {
+        startServerAudioRecording();
+        return;
+    }
     try {
         recognition.start();
-        voiceBtn.classList.add("listening");
     } catch (error) {
-        console.error("Could not start voice input:", error);
-        showToast("Voice input is already listening.");
+        console.warn("SpeechRecognition start fallback:", error);
+        useServerAudioFallback = true;
+        startServerAudioRecording();
     }
 });
 document.querySelectorAll(".suggestion").forEach(button => {

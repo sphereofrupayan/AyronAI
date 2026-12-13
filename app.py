@@ -458,6 +458,33 @@ def deep_research():
     return jsonify({"report": report, "sources": sources})
 
 
+def _generate_cloudflare_image(prompt: str) -> str:
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    api_token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    if not account_id or not api_token:
+        raise RuntimeError(
+            "Image generation is unavailable. Configure CLOUDFLARE_ACCOUNT_ID "
+            "and CLOUDFLARE_API_TOKEN on the server."
+        )
+    if not re.fullmatch(r"[a-fA-F0-9]{32}", account_id):
+        raise ValueError("CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal ID.")
+
+    model = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell")
+    endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
+    response = requests.post(
+        endpoint,
+        headers={"Authorization": f"Bearer {api_token}"},
+        json={"prompt": prompt, "steps": 4},
+        timeout=90,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    image = payload.get("result", {}).get("image")
+    if payload.get("success") is False or not isinstance(image, str) or not image:
+        raise ValueError("Cloudflare returned an invalid image response.")
+    return f"data:image/jpeg;base64,{image}"
+
+
 @app.post("/api/generate-image")
 @require_firebase_user
 def generate_image():
@@ -469,42 +496,167 @@ def generate_image():
     if not prompt or len(prompt) > 1000:
         return jsonify({"error": "Describe an image in up to 1,000 characters."}), 400
 
-    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
-    api_token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
-    if not account_id or not api_token:
-        return jsonify({
-            "error": (
-                "Image generation is unavailable. Configure CLOUDFLARE_ACCOUNT_ID "
-                "and CLOUDFLARE_API_TOKEN on the server."
-            )
-        }), 503
-    if not re.fullmatch(r"[a-fA-F0-9]{32}", account_id):
-        return jsonify({"error": "CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal ID."}), 500
-
-    model = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell")
-    endpoint = (
-        f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
-    )
     try:
-        response = requests.post(
-            endpoint,
-            headers={"Authorization": f"Bearer {api_token}"},
-            json={"prompt": prompt, "steps": 4},
-            timeout=90,
-        )
-        response.raise_for_status()
-        payload = response.json()
-        image = payload.get("result", {}).get("image")
-        if payload.get("success") is False or not isinstance(image, str) or not image:
-            raise ValueError("Cloudflare returned an invalid image response.")
+        image_data_url = _generate_cloudflare_image(prompt)
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 503
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 502
     except requests.RequestException:
         logger.exception("Image generation request failed.")
         return jsonify({"error": "Image generation failed. Check the Cloudflare configuration and try again."}), 502
-    except (ValueError, AttributeError):
-        logger.exception("Image generation returned an invalid response.")
-        return jsonify({"error": "Image generation returned an invalid response. Please try again."}), 502
 
-    return jsonify({"image": f"data:image/jpeg;base64,{image}"})
+    return jsonify({"image": image_data_url, "promptUsed": prompt})
+
+
+@app.post("/api/edit-image")
+@require_firebase_user
+def edit_image():
+    """
+    Edits an existing or generated image using an edit instruction.
+    Tries Gemini native image editing first if available, and seamlessly falls back
+    to Vision/LLM-guided prompt synthesis + Cloudflare Flux regeneration so edits
+    always succeed on free-tier deployments.
+    """
+    data = request.get_json(silent=True) or {}
+    edit_instruction = str(data.get("prompt") or "").strip()
+    original_prompt = str(data.get("originalPrompt") or "").strip()
+    image_data_url = str(data.get("image") or "").strip()
+
+    if not edit_instruction or len(edit_instruction) > 1000:
+        return jsonify({"error": "Describe how you want to edit the image (up to 1,000 characters)."}), 400
+
+    # 1. Try Gemini native image editing if GEMINI_API_KEY is available and source image provided
+    gemini_key = _resolve_request_gemini_key()
+    raw_b64 = ""
+    mime_type = "image/jpeg"
+    if image_data_url.startswith("data:") and "," in image_data_url:
+        hdr, raw_b64 = image_data_url.split(",", 1)
+        if ":" in hdr and ";" in hdr:
+            mime_type = hdr.split(":", 1)[1].split(";", 1)[0]
+
+    if gemini_key and raw_b64:
+        try:
+            from google import genai
+            client = genai.Client(api_key=gemini_key, http_options={"retry_options": {"attempts": 1}})
+            for img_model in ("gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"):
+                try:
+                    interaction = client.interactions.create(
+                        model=img_model,
+                        input=[
+                            {"type": "text", "text": edit_instruction},
+                            {"type": "image", "data": raw_b64, "mime_type": mime_type},
+                        ],
+                        store=False,
+                        timeout=35.0,
+                    )
+                    if getattr(interaction, "output_image", None) and getattr(interaction.output_image, "data", None):
+                        out_mime = getattr(interaction.output_image, "mime_type", None) or "image/png"
+                        return jsonify({
+                            "image": f"data:{out_mime};base64,{interaction.output_image.data}",
+                            "promptUsed": edit_instruction,
+                            "engine": img_model,
+                        })
+                except Exception:
+                    continue
+        except Exception:
+            pass
+
+    # 2. Synthesize a detailed, cohesive Flux prompt preserving the original scene + applying the edit
+    combined_prompt = (
+        f"{original_prompt}. Modify the scene with this edit: {edit_instruction}"
+        if original_prompt
+        else edit_instruction
+    )
+    if os.getenv("GROQ_API_KEY"):
+        try:
+            refined = ask_groq(
+                "You rewrite image generation prompts. Given an original image description and a requested edit, "
+                "output ONLY a single vivid, concise image-generation prompt (max 90 words) that preserves the main "
+                "subject and composition while cleanly applying the requested edit. No quotes, no preamble.",
+                f"Original image description: {original_prompt or 'Not provided'}\nRequested edit: {edit_instruction}",
+            )
+            if refined and refined.strip():
+                combined_prompt = refined.strip().strip('"').strip("'")[:900]
+        except Exception:
+            pass
+
+    try:
+        edited_data_url = _generate_cloudflare_image(combined_prompt)
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 503
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 502
+    except requests.RequestException:
+        logger.exception("Image edit generation failed.")
+        return jsonify({"error": "Image editing failed. Please try again."}), 502
+
+    return jsonify({
+        "image": edited_data_url,
+        "promptUsed": combined_prompt,
+        "engine": "flux-edit",
+    })
+
+
+@app.post("/api/transcribe-audio")
+@require_firebase_user
+def transcribe_audio():
+    """
+    Universal server-side speech-to-text fallback for Voice Chat across all browsers
+    (uses Groq Whisper free tier, with Gemini audio fallback).
+    """
+    if "audio" not in request.files:
+        return jsonify({"error": "No audio recording uploaded."}), 400
+    audio_file = request.files["audio"]
+    audio_bytes = audio_file.read()
+    if not audio_bytes:
+        return jsonify({"error": "Audio recording was empty."}), 400
+    if len(audio_bytes) > 15 * 1024 * 1024:
+        return jsonify({"error": "Audio recording is too large (max 15 MB)."}), 400
+
+    filename = audio_file.filename or "voice.webm"
+    mime_type = audio_file.mimetype or "audio/webm"
+
+    if os.getenv("GROQ_API_KEY"):
+        try:
+            transcript = get_groq_client().audio.transcriptions.create(
+                file=(filename, audio_bytes, mime_type),
+                model="whisper-large-v3-turbo",
+                response_format="text",
+            )
+            text = str(transcript or "").strip()
+            if text:
+                return jsonify({"text": text})
+        except Exception as exc:
+            logger.warning("Groq Whisper transcription failed (%s); trying Gemini fallback.", exc)
+
+    gemini_key = _resolve_request_gemini_key()
+    if gemini_key:
+        try:
+            import base64
+            from google import genai
+            client = genai.Client(api_key=gemini_key, http_options={"retry_options": {"attempts": 1}})
+            b64_audio = base64.b64encode(audio_bytes).decode("ascii")
+            for m_name in ("gemini-3.5-transcribe", "gemini-3.5-flash-lite", "gemini-4-hydrogen"):
+                try:
+                    interaction = client.interactions.create(
+                        model=m_name,
+                        input=[
+                            {"type": "text", "text": "Transcribe the spoken words accurately. Return only the transcript text."},
+                            {"type": "audio", "data": b64_audio, "mime_type": mime_type},
+                        ],
+                        store=False,
+                        timeout=25.0,
+                    )
+                    text = (interaction.output_text or "").strip()
+                    if text:
+                        return jsonify({"text": text})
+                except Exception:
+                    continue
+        except Exception:
+            pass
+
+    return jsonify({"error": "Could not transcribe audio right now. Check microphone or try typing."}), 502
 
 
 def extract_pdf_text(file_storage):
