@@ -5425,3 +5425,496 @@ html[data-theme="orchestrate"] .chat-image-caption {
     .orbis-sphere.s3 { width: 96px; height: 96px; bottom: 8px; right: -22px; }
     .orbis-sphere.s5 { display: none; }
 }
+
+
+/* ============================================================================
+   PREMIUM POLISH LAYER — ORBIS LOGIN FIXES, LIGHT CHAT CANVAS, FADE MOTION
+   ============================================================================ */
+
+/* ---------- Theme variables: stop the dark base palette leaking through ---------- */
+html[data-theme="orchestrate"] {
+    --page: #f6f5f0;
+    --sidebar: #efece3;
+    --surface: #ffffff;
+    --surface-elevated: #ffffff;
+    --surface-hover: #f3f1ea;
+    --border: rgba(18, 24, 20, 0.1);
+    --border-strong: rgba(18, 24, 20, 0.2);
+    --text: #121814;
+    --text-soft: #3d4640;
+    --muted: #6b746d;
+}
+
+/* ---------- Light chat canvas (was rendering near-black) ---------- */
+html[data-theme="orchestrate"] .main-panel {
+    background-color: #f6f5f0 !important;
+    background-image: radial-gradient(rgba(18, 24, 20, 0.05) 1px, transparent 1px) !important;
+    background-size: 24px 24px !important;
+}
+html[data-theme="orchestrate"] .main-panel.chat-active .composer-area {
+    background: linear-gradient(rgba(246, 245, 240, 0), #f6f5f0 32%) !important;
+}
+html[data-theme="orchestrate"] .chat-thread {
+    scrollbar-color: rgba(18, 24, 20, 0.22) transparent;
+}
+html[data-theme="orchestrate"] .message.assistant .message-bubble,
+html[data-theme="orchestrate"] .message.assistant .message-bubble p,
+html[data-theme="orchestrate"] .message.assistant .message-bubble li,
+html[data-theme="orchestrate"] .message.assistant .message-bubble td,
+html[data-theme="orchestrate"] .message.assistant .message-bubble span:not(.assistant-mark) {
+    color: #1f2721 !important;
+}
+html[data-theme="orchestrate"] .message.assistant .message-bubble strong,
+html[data-theme="orchestrate"] .message.assistant .message-bubble h1,
+html[data-theme="orchestrate"] .message.assistant .message-bubble h2,
+html[data-theme="orchestrate"] .message.assistant .message-bubble h3,
+html[data-theme="orchestrate"] .message.assistant .message-bubble h4 {
+    color: #0f1511 !important;
+}
+html[data-theme="orchestrate"] .message.assistant .message-bubble li::marker {
+    color: #10b981;
+}
+html[data-theme="orchestrate"] .message.assistant .message-bubble a {
+    color: #0b7a55 !important;
+}
+html[data-theme="orchestrate"] .message.assistant .message-bubble code {
+    background: #eef0e8 !important;
+    color: #143322 !important;
+    border: 1px solid rgba(18, 24, 20, 0.1) !important;
+}
+html[data-theme="orchestrate"] .message.assistant .message-bubble pre {
+    background: #121814 !important;
+    color: #e8f0e9 !important;
+    border: 1px solid rgba(18, 24, 20, 0.2) !important;
+}
+html[data-theme="orchestrate"] .message.assistant .message-bubble pre code {
+    background: transparent !important;
+    color: inherit !important;
+    border: 0 !important;
+}
+html[data-theme="orchestrate"] .message.assistant .message-bubble table,
+html[data-theme="orchestrate"] .message.assistant .message-bubble th,
+html[data-theme="orchestrate"] .message.assistant .message-bubble td {
+    border-color: rgba(18, 24, 20, 0.12) !important;
+}
+html[data-theme="orchestrate"] .message.assistant .message-bubble th {
+    background: #efece3 !important;
+    color: #121814 !important;
+}
+html[data-theme="orchestrate"] .message-status {
+    color: #6b746d !important;
+}
+html[data-theme="orchestrate"] .composer {
+    box-shadow: 0 18px 44px -18px rgba(18, 24, 20, 0.22), 0 0 0 1px rgba(18, 24, 20, 0.06) !important;
+}
+html[data-theme="orchestrate"] .composer:focus-within {
+    border-color: rgba(16, 185, 129, 0.55) !important;
+    box-shadow: 0 20px 48px -18px rgba(18, 24, 20, 0.26), 0 0 0 4px rgba(16, 185, 129, 0.12) !important;
+}
+
+/* Messages fade + rise in */
+.message {
+    animation: premium-msg-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes premium-msg-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- Orbis login: layout fixes ---------- */
+html[data-theme="orchestrate"] .auth-gate.orbis-gate,
+.auth-gate.orbis-gate {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(14px, 4vw, 40px);
+    background:
+        radial-gradient(900px 600px at 12% 10%, rgba(37, 99, 235, 0.12), transparent 60%),
+        radial-gradient(800px 520px at 92% 92%, rgba(14, 165, 233, 0.12), transparent 60%),
+        #f5f7fb !important;
+    color: #0f172a;
+    animation: orbis-gate-fade-in 0.5s ease both;
+    transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+@keyframes orbis-gate-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+.auth-gate.orbis-gate.is-leaving {
+    opacity: 0;
+    pointer-events: none;
+}
+.auth-gate.orbis-gate.is-leaving .orbis-card {
+    transform: translateY(-14px) scale(0.98);
+    opacity: 0;
+    transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease;
+}
+
+.orbis-card {
+    width: min(980px, 100%) !important;
+    min-height: 620px;
+    margin: auto;
+    flex-shrink: 0;
+    border-radius: 26px;
+    box-shadow:
+        0 40px 90px -30px rgba(15, 23, 42, 0.28),
+        0 12px 28px -12px rgba(15, 23, 42, 0.12),
+        0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+
+/* 45 / 55 split */
+.orbis-welcome-side {
+    width: 45%;
+    padding: 40px 42px;
+    background:
+        radial-gradient(120% 80% at 0% 0%, rgba(255, 255, 255, 0.14), transparent 55%),
+        linear-gradient(155deg, #1e3a8a 0%, #1d4ed8 45%, #2563eb 70%, #0ea5e9 100%);
+}
+.orbis-card.is-signup .orbis-welcome-side {
+    transform: translateX(122.2222%);
+}
+.orbis-form-side {
+    width: 55%;
+    margin-left: 45%;
+    padding: 48px clamp(28px, 5vw, 64px) 36px;
+}
+.orbis-card.is-signup .orbis-form-side {
+    transform: translateX(-81.8182%);
+}
+
+/* Narrower, subtler liquid edge that only sweeps during transitions */
+.orbis-liquid-wave {
+    right: -44px;
+    width: 46px;
+}
+.orbis-card.is-signup .orbis-liquid-wave {
+    left: -44px;
+}
+.orbis-wave-path {
+    fill: #2563eb;
+}
+
+/* Welcome copy (theme h1/h2 override was forcing dark ink) */
+html[data-theme="orchestrate"] .orbis-welcome-copy h2,
+.orbis-welcome-copy h2 {
+    color: #ffffff !important;
+    font-size: clamp(2rem, 3.4vw, 2.75rem);
+    letter-spacing: -0.035em;
+}
+.orbis-welcome-copy p {
+    max-width: 34ch;
+    color: rgba(255, 255, 255, 0.84);
+}
+.orbis-eyebrow {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #e0f2fe;
+    font-size: 0.68rem;
+}
+html[data-theme="orchestrate"] .orbis-brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px !important;
+    background: rgba(255, 255, 255, 0.18) !important;
+    border: 1px solid rgba(255, 255, 255, 0.35) !important;
+    color: #ffffff !important;
+}
+
+/* Calmer spheres */
+.orbis-sphere {
+    opacity: 0.95;
+}
+.orbis-sphere.s1 { width: 120px; height: 120px; top: -34px; right: -20px; }
+.orbis-sphere.s2 { width: 54px; height: 54px; top: 46%; right: 22px; left: auto; }
+.orbis-sphere.s3 { width: 170px; height: 170px; bottom: -60px; right: -50px; }
+.orbis-sphere.s4 { width: 34px; height: 34px; bottom: 34%; left: auto; right: 38%; }
+.orbis-sphere.s5 { width: 70px; height: 70px; bottom: 54px; left: auto; right: 44%; display: none; }
+
+/* Form typography */
+html[data-theme="orchestrate"] .orbis-form-header h1,
+html[data-theme="orchestrate"] .orbis-welcome-back h1,
+.orbis-form-header h1 {
+    color: #0f172a !important;
+    font-size: 1.9rem;
+    letter-spacing: -0.03em;
+}
+.orbis-form-header p {
+    color: #64748b;
+    font-size: 0.92rem;
+    line-height: 1.5;
+}
+.orbis-form {
+    gap: 14px;
+    width: 100%;
+    max-width: 400px;
+    margin: 0 auto;
+}
+.orbis-welcome-back {
+    width: 100%;
+    max-width: 400px;
+    margin: 0 auto;
+}
+
+/* Inputs: beat the global themed input rule */
+html[data-theme="orchestrate"] .orbis-field input,
+.orbis-field input {
+    height: 52px;
+    background: #ffffff !important;
+    border: 1.5px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    color: #0f172a !important;
+    font-size: 0.95rem;
+    padding: 18px 16px 6px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+html[data-theme="orchestrate"] .orbis-password-field input,
+.orbis-password-field input {
+    padding-right: 72px !important;
+}
+html[data-theme="orchestrate"] .orbis-field input:hover,
+.orbis-field input:hover {
+    border-color: #cbd5e1 !important;
+}
+html[data-theme="orchestrate"] .orbis-field input:focus,
+.orbis-field input:focus {
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12) !important;
+}
+html[data-theme="orchestrate"] .orbis-field.is-invalid input,
+.orbis-field.is-invalid input {
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.1) !important;
+}
+.orbis-field label {
+    left: 16px;
+    top: 26px;
+    padding: 0;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 0.93rem;
+}
+.orbis-field input:focus + label,
+.orbis-field input:not(:placeholder-shown) + label,
+.orbis-field input:-webkit-autofill + label,
+.orbis-field.has-value label {
+    top: 15px;
+    transform: translateY(-50%) scale(0.78);
+    color: #2563eb;
+}
+.orbis-field.is-invalid label { color: #dc2626; }
+.orbis-show-btn {
+    top: 12px;
+    background: transparent;
+    color: #2563eb;
+    font-weight: 700;
+}
+.orbis-show-btn:hover {
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+.orbis-field-error {
+    min-height: 0;
+    margin-top: 6px;
+    animation: orbis-err-in 0.22s ease;
+}
+@keyframes orbis-err-in {
+    from { opacity: 0; transform: translateY(-3px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.orbis-form-row {
+    flex-wrap: wrap;
+}
+.orbis-remember span { white-space: nowrap; }
+.orbis-link-btn { white-space: nowrap; }
+
+html[data-theme="orchestrate"] .orbis-submit-btn,
+.orbis-submit-btn {
+    height: 50px;
+    border-radius: 12px !important;
+    border: 0 !important;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 14px 28px -14px rgba(37, 99, 235, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+    letter-spacing: 0.01em;
+}
+.orbis-submit-btn:active:not(:disabled) { transform: translateY(0) scale(0.99); }
+
+.orbis-divider {
+    font-size: 0.72rem;
+    white-space: nowrap;
+    margin: 4px 0;
+}
+html[data-theme="orchestrate"] .orbis-alt-btn,
+.orbis-alt-btn {
+    height: 46px;
+    background: #ffffff !important;
+    border: 1.5px solid #e2e8f0 !important;
+    color: #0f172a !important;
+    border-radius: 12px !important;
+    white-space: nowrap;
+}
+.orbis-alt-btn:hover:not(:disabled) {
+    border-color: #cbd5e1 !important;
+    background: #f8fafc !important;
+    transform: translateY(-1px);
+}
+.orbis-alt-btn svg[viewBox="0 0 48 48"] {
+    stroke: none;
+}
+
+.orbis-form-side .auth-status {
+    max-width: 400px;
+    margin: 16px auto 0;
+    min-height: 1.2em;
+    font-size: 0.82rem;
+    color: #64748b;
+    transition: opacity 0.25s ease;
+}
+.orbis-form-side .auth-status:empty { opacity: 0; }
+
+/* ---------- Smooth fade between views ---------- */
+.orbis-form-side > form,
+.orbis-form-side > .orbis-welcome-back,
+.orbis-welcome-copy {
+    transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.orbis-card.is-fading .orbis-form-side > form,
+.orbis-card.is-fading .orbis-form-side > .orbis-welcome-back,
+.orbis-card.is-transitioning .orbis-form-side > form,
+.orbis-card.is-transitioning .orbis-welcome-copy {
+    opacity: 0;
+    transform: translateY(6px);
+}
+.orbis-form,
+.orbis-welcome-back,
+.orbis-welcome-copy {
+    animation: orbis-view-fade-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes orbis-view-fade-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* App shell fades in after sign-in */
+.app-shell.is-entering {
+    animation: app-shell-fade-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes app-shell-fade-in {
+    from { opacity: 0; transform: scale(0.992); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .orbis-card, .orbis-sphere, .orbis-form, .orbis-welcome-copy, .message, .app-shell.is-entering, .auth-gate.orbis-gate {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+/* ---------- Tablet ---------- */
+@media (max-width: 1024px) and (min-width: 821px) {
+    .orbis-welcome-side { padding: 34px 30px; }
+    .orbis-form-side { padding: 40px 34px 30px; }
+}
+
+/* ---------- Phones: stack with welcome on top ---------- */
+@media (max-width: 820px) {
+    html[data-theme="orchestrate"] .auth-gate.orbis-gate,
+    .auth-gate.orbis-gate {
+        align-items: flex-start;
+        padding: 14px;
+    }
+    .orbis-card {
+        min-height: 0;
+        border-radius: 22px;
+    }
+    .orbis-welcome-side,
+    .orbis-card.is-signup .orbis-welcome-side {
+        width: 100%;
+        transform: none !important;
+        padding: 26px 24px 40px;
+        animation: orbis-card-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .orbis-welcome-inner { gap: 16px; }
+    .orbis-welcome-copy { gap: 10px; }
+    .orbis-welcome-copy h2 { font-size: 1.75rem; }
+    .orbis-welcome-copy p { font-size: 0.88rem; }
+    .orbis-copyright { display: none; }
+    .orbis-form-side,
+    .orbis-card.is-signup .orbis-form-side {
+        width: 100%;
+        margin-left: 0;
+        transform: none !important;
+        padding: 26px 20px 24px;
+    }
+    .orbis-form-header h1 { font-size: 1.6rem; }
+    .orbis-sphere.s1 { width: 84px; height: 84px; top: -22px; right: -14px; }
+    .orbis-sphere.s2 { width: 36px; height: 36px; top: 42%; right: 18px; }
+    .orbis-sphere.s3 { width: 100px; height: 100px; bottom: -34px; right: -26px; }
+    .orbis-sphere.s4 { display: none; }
+}
+@media (max-width: 380px) {
+    .orbis-alt-actions { grid-template-columns: 1fr; }
+    .orbis-form-row { flex-direction: column; align-items: flex-start; }
+}
+
+/* ---------- Fix: panel swap (animation fill was locking `transform`) ---------- */
+/* The entrance animation owns `transform`; the side swap uses the independent `translate` property. */
+.orbis-welcome-side,
+.orbis-card.is-signup .orbis-welcome-side {
+    transform: none;
+}
+.orbis-welcome-side {
+    translate: 0 0;
+    transition: translate 0.8s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.orbis-card.is-signup .orbis-welcome-side {
+    translate: 122.2222% 0;
+}
+.orbis-form-side,
+.orbis-card.is-signup .orbis-form-side {
+    transform: none;
+}
+.orbis-form-side {
+    translate: 0 0;
+    transition: translate 0.8s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.orbis-card.is-signup .orbis-form-side {
+    translate: -81.8182% 0;
+}
+
+/* Wave flips in place (centre origin) so it never covers panel copy */
+.orbis-liquid-wave,
+.orbis-card.is-signup .orbis-liquid-wave {
+    transform-origin: center center;
+}
+.orbis-card.is-signup .orbis-liquid-wave {
+    transform: scaleX(-1);
+}
+.orbis-card.is-transitioning .orbis-liquid-wave {
+    transform: scaleX(2.4) skewY(-2deg);
+}
+.orbis-card.is-signup.is-transitioning .orbis-liquid-wave {
+    transform: scaleX(-2.4) skewY(2deg);
+}
+
+@media (max-width: 820px) {
+    .orbis-welcome-side,
+    .orbis-card.is-signup .orbis-welcome-side,
+    .orbis-form-side,
+    .orbis-card.is-signup .orbis-form-side {
+        translate: none !important;
+    }
+}
+
+/* Keep the gate backdrop opaque on load so the workspace never flashes behind it;
+   only the card animates in. The gate still fades out on sign-in via .is-leaving. */
+html[data-theme="orchestrate"] .auth-gate.orbis-gate,
+.auth-gate.orbis-gate {
+    animation: none;
+}

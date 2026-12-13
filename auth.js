@@ -236,6 +236,15 @@ function setAuthView(view) {
             orbisCard.classList.remove("is-transitioning");
             document.querySelectorAll(".orbis-field input").forEach(syncFieldHasValue);
         }, 780);
+    } else if (orbisCard && prevView !== view) {
+        // Soft cross-fade for reset / welcome-back views
+        orbisCard.classList.add("is-fading");
+        orbisCard.classList.toggle("is-signup", view === "signup");
+        swapTimerA = window.setTimeout(() => {
+            applyFormVisibility(view);
+            orbisCard.classList.remove("is-fading");
+            document.querySelectorAll(".orbis-field input").forEach(syncFieldHasValue);
+        }, 200);
     } else {
         if (orbisCard) orbisCard.classList.toggle("is-signup", view === "signup");
         applyFormVisibility(view);
@@ -297,9 +306,32 @@ async function saveUserProfile(user) {
     await setDoc(profileRef, profile, { merge: true });
 }
 
-function enterWorkspaceApp() {
-    authGate.hidden = true;
+let gateFadeTimer = null;
+
+function enterWorkspaceApp({ animate = true } = {}) {
+    window.clearTimeout(gateFadeTimer);
     appShell.inert = false;
+    if (!animate || authGate.hidden) {
+        authGate.hidden = true;
+        authGate.classList.remove("is-leaving");
+        return;
+    }
+    authGate.classList.add("is-leaving");
+    gateFadeTimer = window.setTimeout(() => {
+        authGate.hidden = true;
+        authGate.classList.remove("is-leaving");
+        appShell.classList.remove("is-entering");
+        void appShell.offsetWidth;
+        appShell.classList.add("is-entering");
+        window.setTimeout(() => appShell.classList.remove("is-entering"), 600);
+    }, 430);
+}
+
+function showAuthGate() {
+    window.clearTimeout(gateFadeTimer);
+    authGate.classList.remove("is-leaving");
+    authGate.hidden = false;
+    appShell.inert = true;
 }
 
 async function handleAuthState(user) {
@@ -308,8 +340,7 @@ async function handleAuthState(user) {
     }));
     if (!user) {
         activeSignInAttempt = false;
-        appShell.inert = true;
-        authGate.hidden = false;
+        showAuthGate();
         setAuthView("signin");
         setStatus("Sign in with your work email, passkey, or Google.");
         return;
@@ -335,8 +366,7 @@ async function handleAuthState(user) {
 
     if (activeSignInAttempt) {
         activeSignInAttempt = false;
-        authGate.hidden = false;
-        appShell.inert = true;
+        showAuthGate();
         setAuthView("welcome");
         setStatus("Signed in successfully.", "success");
     } else {
