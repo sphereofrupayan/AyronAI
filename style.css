@@ -4251,3 +4251,432 @@ summary:focus-visible {
         flex-direction: column;
     }
 }
+
+/* ============================================================================
+   MINECRAFT VOXEL CRAFTING STUDIO THEME (ORCHESTRATE-STUDIO RAIL + BLOCK HUD)
+   ============================================================================ */
+:root {
+    --font-pixel: "Silkscreen", "Press Start 2P", "JetBrains Mono", monospace;
+    --font-pixel-title: "Press Start 2P", "Silkscreen", monospace;
+    --mc-bedrock: #101216;
+    --mc-deepslate: #171a21;
+    --mc-stone: #232732;
+    --mc-cobble: #2c313f;
+    --mc-slot: #1b1f29;
+    --mc-emerald: #52c448;
+    --mc-emerald-dark: #2f7d28;
+    --mc-diamond: #4de2ec;
+    --mc-gold: #f5c242;
+    --mc-redstone: #ef4d4d;
+    --mc-amethyst: #b877ff;
+    --mc-bevel: inset 2px 2px 0 rgba(255, 255, 255, 0.14), inset -2px -2px 0 rgba(0, 0, 0, 0.58), 0 4px 0 rgba(0, 0, 0, 0.48);
+    --mc-bevel-sm: inset 2px 2px 0 rgba(255, 255, 255, 0.14), inset -2px -2px 0 rgba(0, 0, 0, 0.55);
+    --mc-bevel-btn: inset 2px 2px 0 rgba(255, 255, 255, 0.28), inset -2px -2px 0 rgba(0, 0, 0, 0.45), 0 3px 0 #090b0f;
+}
+
+html[data-theme="minecraft"] body {
+    background-color: var(--mc-bedrock);
+    background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.024) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.024) 1px, transparent 1px);
+    background-size: 24px 24px;
+    color: #f1f5f9;
+}
+
+/* Remove soft glowing SaaS blobs for crisp voxel geometry */
+html[data-theme="minecraft"] .ambient-glow,
+html[data-theme="minecraft"] .auth-decoration {
+    display: none !important;
+}
+
+/* Minecraft Grass-Block Logo */
+html[data-theme="minecraft"] .brand-mark,
+html[data-theme="minecraft"] .mc-grass-block,
+html[data-theme="minecraft"] .assistant-mark {
+    border-radius: 0 !important;
+    border: 2px solid #090b0e;
+    background: linear-gradient(180deg, #5cc94c 0%, #44a237 38%, #6d4b31 39%, #553924 100%) !important;
+    color: #ffffff !important;
+    font-family: var(--font-pixel-title) !important;
+    font-size: 11px !important;
+    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.75);
+    box-shadow: var(--mc-bevel-sm) !important;
+}
+
+html[data-theme="minecraft"] .brand-copy {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.1;
+    min-width: 0;
+}
+html[data-theme="minecraft"] .brand-title {
+    font-family: var(--font-pixel);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: #f8fafc;
+}
+html[data-theme="minecraft"] .brand-sub {
+    font-family: var(--font-pixel);
+    font-size: 8.5px;
+    color: var(--mc-emerald);
+    letter-spacing: 0.7px;
+    margin-top: 2px;
+}
+
+/* Orchestrate-Studio-Style Numbered Sidebar Rail */
+html[data-theme="minecraft"] .sidebar {
+    background: var(--mc-deepslate) !important;
+    border-right: 3px solid #090b0f !important;
+    box-shadow: inset -2px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+html[data-theme="minecraft"] .nav-group-label,
+html[data-theme="minecraft"] .section-heading,
+html[data-theme="minecraft"] .studio-eyebrow,
+html[data-theme="minecraft"] .auth-eyebrow,
+html[data-theme="minecraft"] .eyebrow {
+    font-family: var(--font-pixel) !important;
+    letter-spacing: 1px !important;
+    color: var(--mc-emerald) !important;
+}
+
+html[data-theme="minecraft"] .nav-button {
+    border-radius: 0 !important;
+    border: 2px solid transparent;
+    font-family: var(--font-pixel);
+    font-size: 11.5px;
+    padding: 9px 10px;
+    gap: 10px;
+    transition: transform .1s ease, background .12s ease, border-color .12s ease;
+}
+html[data-theme="minecraft"] .nav-button .nav-num {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 20px;
+    padding: 0 4px;
+    background: var(--mc-slot);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--mc-gold);
+    font-family: var(--font-pixel);
+    font-size: 9.5px;
+    flex-shrink: 0;
+}
+html[data-theme="minecraft"] .nav-button:hover {
+    background: var(--mc-stone) !important;
+    border-color: rgba(255, 255, 255, 0.18);
+    transform: translateX(2px);
+}
+html[data-theme="minecraft"] .nav-button.active {
+    background: linear-gradient(180deg, #3c8527, #2c671c) !important;
+    border: 2px solid #0b0e12 !important;
+    color: #ffffff !important;
+    box-shadow: var(--mc-bevel-sm);
+    text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.65);
+}
+html[data-theme="minecraft"] .nav-button.active .nav-num {
+    background: rgba(0, 0, 0, 0.35);
+    border-color: rgba(255, 255, 255, 0.3);
+    color: #fff;
+}
+
+html[data-theme="minecraft"] .nav-pill,
+html[data-theme="minecraft"] .telemetry-chip,
+html[data-theme="minecraft"] .builder-badge,
+html[data-theme="minecraft"] .special-date-label,
+html[data-theme="minecraft"] .prio-tag,
+html[data-theme="minecraft"] .chat-cal-badge,
+html[data-theme="minecraft"] .approval-badge {
+    border-radius: 0 !important;
+    font-family: var(--font-pixel) !important;
+    box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.2), inset -1px -1px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* Topbar + Minecraft XP HUD */
+html[data-theme="minecraft"] .topbar {
+    background: var(--mc-deepslate) !important;
+    border-bottom: 3px solid #090b0f !important;
+}
+html[data-theme="minecraft"] .workspace-current {
+    font-family: var(--font-pixel);
+    font-size: 12px;
+    letter-spacing: 0.4px;
+}
+html[data-theme="minecraft"] .pulse-dot {
+    border-radius: 0 !important;
+    background: var(--mc-emerald) !important;
+    box-shadow: 0 0 8px var(--mc-emerald);
+}
+
+.mc-xp-hud {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: 8px;
+    padding: 4px 8px;
+    background: var(--mc-slot);
+    border: 2px solid #090b0f;
+    box-shadow: var(--mc-bevel-sm);
+}
+.mc-xp-lvl {
+    font-family: var(--font-pixel);
+    font-size: 9.5px;
+    color: #80ff20;
+    text-shadow: 1px 1px 0 #1b3804;
+}
+.mc-xp-bar {
+    position: relative;
+    display: block;
+    width: 78px;
+    height: 8px;
+    background: #0d120c;
+    border: 1px solid #000;
+    overflow: hidden;
+}
+.mc-xp-bar i {
+    display: block;
+    width: 76%;
+    height: 100%;
+    background: repeating-linear-gradient(
+        90deg,
+        #70ff33 0px,
+        #70ff33 7px,
+        #348b13 7px,
+        #348b13 9px
+    );
+}
+
+/* Global Voxel / Blocky Bevel Geometry for ALL Cards, Modals, Inputs & Buttons */
+html[data-theme="minecraft"] .auth-card,
+html[data-theme="minecraft"] .composer,
+html[data-theme="minecraft"] .message-bubble,
+html[data-theme="minecraft"] .telemetry-card,
+html[data-theme="minecraft"] .routine-builder-card,
+html[data-theme="minecraft"] .scheduler-board-card,
+html[data-theme="minecraft"] .gemini-setup-drawer,
+html[data-theme="minecraft"] .gmail-toolbar-card,
+html[data-theme="minecraft"] .tool-card,
+html[data-theme="minecraft"] .tool-result,
+html[data-theme="minecraft"] .notif-panel,
+html[data-theme="minecraft"] .notif-card,
+html[data-theme="minecraft"] .chat-calendar-card,
+html[data-theme="minecraft"] .chat-email-approval-card,
+html[data-theme="minecraft"] .chat-gmail-item,
+html[data-theme="minecraft"] .timeline-item,
+html[data-theme="minecraft"] .log-entry-card,
+html[data-theme="minecraft"] .blueprint-tile,
+html[data-theme="minecraft"] .day-column,
+html[data-theme="minecraft"] .tt-slot-card,
+html[data-theme="minecraft"] .backlog-item,
+html[data-theme="minecraft"] .toast,
+html[data-theme="minecraft"] .composer-tools-menu {
+    border-radius: 0 !important;
+    border: 2px solid #0a0c10 !important;
+    background: var(--mc-stone) !important;
+    box-shadow: var(--mc-bevel) !important;
+}
+
+html[data-theme="minecraft"] .message.user .message-bubble {
+    background: linear-gradient(180deg, #2b4536, #21372a) !important;
+    border-color: #090b0e !important;
+    box-shadow: var(--mc-bevel-sm) !important;
+}
+
+html[data-theme="minecraft"] .message.assistant .message-bubble {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+
+html[data-theme="minecraft"] .composer {
+    background: var(--mc-deepslate) !important;
+    border: 3px solid #090b0f !important;
+    box-shadow: var(--mc-bevel) !important;
+}
+
+html[data-theme="minecraft"] input[type="text"],
+html[data-theme="minecraft"] input[type="email"],
+html[data-theme="minecraft"] input[type="password"],
+html[data-theme="minecraft"] input[type="search"],
+html[data-theme="minecraft"] input[type="number"],
+html[data-theme="minecraft"] input[type="time"],
+html[data-theme="minecraft"] input[type="date"],
+html[data-theme="minecraft"] input[type="datetime-local"],
+html[data-theme="minecraft"] select,
+html[data-theme="minecraft"] textarea {
+    border-radius: 0 !important;
+    border: 2px solid #090b0f !important;
+    background: var(--mc-slot) !important;
+    box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.5), inset -1px -1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+html[data-theme="minecraft"] .composer textarea {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+/* Minecraft Tactile 3D Buttons */
+html[data-theme="minecraft"] .send-button,
+html[data-theme="minecraft"] .deploy-routine-btn,
+html[data-theme="minecraft"] .auth-primary-button,
+html[data-theme="minecraft"] .tool-submit-btn,
+html[data-theme="minecraft"] .chat-cal-cta,
+html[data-theme="minecraft"] .approve-send-btn {
+    border-radius: 0 !important;
+    border: 2px solid #080a0d !important;
+    background: linear-gradient(180deg, #5cc94c 0%, #3c8527 100%) !important;
+    color: #ffffff !important;
+    font-family: var(--font-pixel) !important;
+    text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.75);
+    box-shadow: var(--mc-bevel-btn) !important;
+}
+html[data-theme="minecraft"] .send-button:hover:not(:disabled),
+html[data-theme="minecraft"] .deploy-routine-btn:hover:not(:disabled),
+html[data-theme="minecraft"] .auth-primary-button:hover:not(:disabled),
+html[data-theme="minecraft"] .tool-submit-btn:hover:not(:disabled) {
+    background: linear-gradient(180deg, #6ddf5c 0%, #489d2f 100%) !important;
+    filter: none;
+}
+html[data-theme="minecraft"] .send-button:active:not(:disabled),
+html[data-theme="minecraft"] .deploy-routine-btn:active:not(:disabled),
+html[data-theme="minecraft"] .tl-btn:active:not(:disabled),
+html[data-theme="minecraft"] .gcal-oauth-btn:active:not(:disabled) {
+    transform: translateY(2px) !important;
+    box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.5) !important;
+}
+
+html[data-theme="minecraft"] .composer-icon,
+html[data-theme="minecraft"] .think-button,
+html[data-theme="minecraft"] .icon-button,
+html[data-theme="minecraft"] .tl-btn,
+html[data-theme="minecraft"] .tt-mini-btn,
+html[data-theme="minecraft"] .studio-secondary-btn,
+html[data-theme="minecraft"] .studio-ghost-btn,
+html[data-theme="minecraft"] .dry-run-btn,
+html[data-theme="minecraft"] .builder-reset-btn,
+html[data-theme="minecraft"] .notif-btn,
+html[data-theme="minecraft"] .gcal-oauth-btn,
+html[data-theme="minecraft"] .google-signin,
+html[data-theme="minecraft"] .auth-method-toggle,
+html[data-theme="minecraft"] .suggestion,
+html[data-theme="minecraft"] .launchpad-schedule-cta,
+html[data-theme="minecraft"] .board-tab,
+html[data-theme="minecraft"] .composer-mode-tab,
+html[data-theme="minecraft"] .seg-pill,
+html[data-theme="minecraft"] .cadence-chip,
+html[data-theme="minecraft"] .day-pill,
+html[data-theme="minecraft"] .time-preset-chip,
+html[data-theme="minecraft"] .daily-day-btn,
+html[data-theme="minecraft"] .switch-btn,
+html[data-theme="minecraft"] .switch-thumb,
+html[data-theme="minecraft"] .special-date,
+html[data-theme="minecraft"] .composer-gcal-pill,
+html[data-theme="minecraft"] .attachment-thumb-chip,
+html[data-theme="minecraft"] .chat-image-stage,
+html[data-theme="minecraft"] .chat-image-ai-edit,
+html[data-theme="minecraft"] .chat-image-adjust-box {
+    border-radius: 0 !important;
+    box-shadow: var(--mc-bevel-sm);
+}
+
+html[data-theme="minecraft"] .board-tab.active,
+html[data-theme="minecraft"] .composer-mode-tab.active,
+html[data-theme="minecraft"] .seg-pill.active,
+html[data-theme="minecraft"] .day-pill.active,
+html[data-theme="minecraft"] .daily-day-btn.active {
+    background: linear-gradient(180deg, #3c8527, #2b641c) !important;
+    border: 2px solid #080a0d !important;
+    color: #ffffff !important;
+    font-family: var(--font-pixel);
+}
+
+html[data-theme="minecraft"] .gcal-oauth-btn {
+    background: var(--mc-cobble) !important;
+    border: 2px solid #090b0f !important;
+    color: #f8fafc !important;
+    font-family: var(--font-pixel);
+    font-size: 10.5px;
+    box-shadow: var(--mc-bevel-btn) !important;
+}
+html[data-theme="minecraft"] .gcal-oauth-btn.connected {
+    background: linear-gradient(180deg, #2d7324, #1f5418) !important;
+    color: #d9ffd0 !important;
+}
+
+/* Pixel Headings Across Studio Views */
+html[data-theme="minecraft"] .scheduler-title-block h1,
+html[data-theme="minecraft"] .modules-intro h1,
+html[data-theme="minecraft"] .builder-card-head h2,
+html[data-theme="minecraft"] .gmail-reader-head h2,
+html[data-theme="minecraft"] .timeline-empty h3 {
+    font-family: var(--font-pixel);
+    letter-spacing: 0.4px;
+    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.7);
+}
+
+html[data-theme="minecraft"] .hero-handwrite-svg .hw-line,
+html[data-theme="minecraft"] .auth-handwrite-svg .hw-line {
+    font-family: var(--font-pixel-title) !important;
+}
+html[data-theme="minecraft"] .hero-handwrite-svg .hw-line-2 {
+    fill: var(--mc-emerald) !important;
+    stroke: var(--mc-emerald) !important;
+}
+
+html[data-theme="minecraft"] .chat-user-images img,
+html[data-theme="minecraft"] .avatar,
+html[data-theme="minecraft"] .logout-button,
+html[data-theme="minecraft"] .history-item,
+html[data-theme="minecraft"] .gmail-reader-body {
+    border-radius: 0 !important;
+}
+
+/* Responsive Refinements for Minecraft Studio (Mobile & Tablet) */
+@media (max-width: 860px) {
+    .mc-xp-hud {
+        display: none;
+    }
+}
+
+@media (max-width: 680px) {
+    html[data-theme="minecraft"] .scheduler-scroll {
+        padding: 14px 10px 32px;
+    }
+    html[data-theme="minecraft"] .scheduler-header-actions {
+        width: 100%;
+    }
+    html[data-theme="minecraft"] .scheduler-header-actions > button {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+    html[data-theme="minecraft"] .composer-footer {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    html[data-theme="minecraft"] .composer-left-tools {
+        flex-wrap: wrap;
+    }
+    html[data-theme="minecraft"] .composer-actions {
+        margin-left: auto;
+    }
+    html[data-theme="minecraft"] .weekly-timetable-grid {
+        min-width: 620px;
+    }
+    html[data-theme="minecraft"] .gmail-list-pane {
+        max-height: 320px;
+    }
+    html[data-theme="minecraft"] .gmail-reader-pane {
+        min-height: 360px;
+        padding: 14px;
+    }
+}
+
+@media (max-width: 420px) {
+    html[data-theme="minecraft"] .tools-grid {
+        grid-template-columns: 1fr;
+    }
+    html[data-theme="minecraft"] .telemetry-grid {
+        grid-template-columns: 1fr;
+    }
+}

@@ -1,14 +1,14 @@
 ﻿<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="minecraft">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#080b11">
-    <title>Ayron — AI Workspace</title>
+    <meta name="theme-color" content="#121417">
+    <title>Ayron — Minecraft AI Crafting Studio</title>
     <link rel="shortcut icon" type="image/x-icon" href="R.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -87,8 +87,11 @@
         <aside class="sidebar" id="historyPanel" aria-label="Main navigation">
             <div class="sidebar-top">
                 <a class="brand" href="/" aria-label="Ayron home">
-                    <span class="brand-mark">A</span>
-                    <span class="brand-title">AYRON</span>
+                    <span class="brand-mark mc-grass-block" aria-hidden="true">A</span>
+                    <span class="brand-copy">
+                        <span class="brand-title">AYRON</span>
+                        <span class="brand-sub">CRAFT STUDIO · '26</span>
+                    </span>
                 </a>
                 <button class="icon-button sidebar-search" id="searchHistoryBtn" type="button" aria-label="Search sessions" title="Search recent chats">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
@@ -99,28 +102,28 @@
             </div>
 
             <div class="sidebar-content">
-                <div class="nav-group-label">MENU</div>
+                <div class="nav-group-label">CRAFTING BENCH</div>
                 <button class="nav-button active" id="newChatBtn" type="button">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+                    <span class="nav-num">01</span>
                     <span>New Chat</span>
                 </button>
                 <button class="nav-button" id="openGmailStudioBtn" type="button">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.2"></rect><path d="m3.5 7 8.5 6 8.5-6"></path></svg>
+                    <span class="nav-num">02</span>
                     <span>Gmail</span>
                     <span class="nav-pill accent-pill" id="sidebarGmailBadge" hidden>0</span>
                 </button>
                 <button class="nav-button" id="openSmartSchedulerBtn" type="button">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"></rect><path d="M8 2.5v4M16 2.5v4M3.5 9.5h17M8 14h3M13 14h3"></path></svg>
+                    <span class="nav-num">03</span>
                     <span>Timetable</span>
                     <span class="nav-pill accent-pill" id="sidebarSmartBadge">AI</span>
                 </button>
                 <button class="nav-button" id="openSchedulerBtn" type="button">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3.2 2"></path></svg>
+                    <span class="nav-num">04</span>
                     <span>Automations</span>
                     <span class="nav-pill" id="sidebarTaskBadge">0</span>
                 </button>
                 <button class="nav-button" id="openToolsBtn" type="button">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"></rect></svg>
+                    <span class="nav-num">05</span>
                     <span>Tools</span>
                 </button>
 
@@ -163,6 +166,10 @@
                     <div class="workspace-breadcrumb">
                         <span class="pulse-dot" aria-hidden="true"></span>
                         <span class="workspace-current" id="workspaceViewLabel">Chat</span>
+                    </div>
+                    <div class="mc-xp-hud" aria-hidden="true" title="Ayron Crafting Studio · Emerald Tier">
+                        <span class="mc-xp-lvl">LVL 99</span>
+                        <span class="mc-xp-bar"><i></i></span>
                     </div>
                 </div>
 
