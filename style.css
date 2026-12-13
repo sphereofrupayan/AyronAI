@@ -5918,3 +5918,9 @@ html[data-theme="orchestrate"] .auth-gate.orbis-gate,
 .auth-gate.orbis-gate {
     animation: none;
 }
+
+/* Ensure [hidden] ALWAYS hides the Orbis auth gate (overrides display: flex !important) */
+html[data-theme="orchestrate"] .auth-gate.orbis-gate[hidden],
+.auth-gate.orbis-gate[hidden] {
+    display: none !important;
+}
