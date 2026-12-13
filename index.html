@@ -12,71 +12,183 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <section class="auth-gate" id="authGate" role="dialog" aria-modal="true" aria-labelledby="authHeading">
-        <div class="auth-decoration auth-decoration-one" aria-hidden="true"></div>
-        <div class="auth-decoration auth-decoration-two" aria-hidden="true"></div>
-        <div class="auth-layout">
-            <div class="auth-card">
-                <a class="brand auth-brand" href="/" aria-label="Ayron home">
-                    <span class="brand-mark">A</span>
-                    <span>AYRON</span>
-                </a>
-                <div class="auth-intro">
-                    <span class="auth-eyebrow">AI WORKSPACE</span>
-                    <h1 id="authHeading" class="auth-handwrite-heading">
-                        <span class="visually-hidden">Welcome to Ayron AI</span>
-                        <svg class="handwrite-svg auth-handwrite-svg" viewBox="0 0 560 126" aria-hidden="true" focusable="false">
-                            <defs>
-                                <linearGradient id="authHandwriteGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                                    <stop offset="0%" stop-color="#38bdf8" />
-                                    <stop offset="100%" stop-color="#818cf8" />
-                                </linearGradient>
-                            </defs>
-                            <text class="hw-line hw-line-1" x="280" y="46" text-anchor="middle">WELCOME TO</text>
-                            <text class="hw-line hw-line-2" x="280" y="100" text-anchor="middle">AYRON AI</text>
-                            <path class="hw-underline" d="M 155 116 Q 280 108 405 117" fill="none" stroke="url(#authHandwriteGrad)" stroke-width="2.8" stroke-linecap="round" />
-                        </svg>
-                    </h1>
-                    <p class="handwrite-sub">Sign in to chat, sync timetables, and automate tasks.</p>
-                </div>
-                <button class="google-signin" id="googleSignInBtn" type="button" disabled>
-                    <svg viewBox="0 0 48 48" aria-hidden="true">
-                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/>
-                        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.75 7.18l7.73 6C44.43 37.93 46.98 31.77 46.98 24.55Z"/>
-                        <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1-.75-4.59c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.55 2.56 10.78l7.97-6.19Z"/>
-                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.44-4.89 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/>
-                    </svg>
-                    <span>Continue with Google</span>
-                    <span class="auth-button-arrow" aria-hidden="true">→</span>
-                </button>
-                <div class="auth-divider"><span>OR EMAIL CODE</span></div>
-                <button class="auth-method-toggle email-signin-toggle" id="emailAuthToggle" type="button" disabled>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m3 7 9 6 9-6"></path></svg>
-                    <span>Sign in with email</span>
-                </button>
-                <p class="auth-hint email-auth-setup-notice" id="emailAuthSetupNotice" role="status" hidden></p>
+    <section class="auth-gate orbis-gate" id="authGate" role="dialog" aria-modal="true" aria-labelledby="authHeading">
+        <div class="orbis-backdrop-glow orbis-backdrop-one" aria-hidden="true"></div>
+        <div class="orbis-backdrop-glow orbis-backdrop-two" aria-hidden="true"></div>
 
-                <form class="auth-code-form" id="emailAuthForm" hidden novalidate>
-                    <div id="emailEntry">
-                        <label class="auth-label" for="emailAddress">Email address</label>
-                        <input id="emailAddress" name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
-                        <p class="auth-hint">We will send a one-time 6-digit code.</p>
-                        <button class="auth-primary-button" id="sendEmailOtpBtn" type="submit" disabled>Send code <span>→</span></button>
+        <div class="orbis-card" id="orbisCard">
+            <!-- Blue Welcome / Liquid Wave Panel -->
+            <div class="orbis-welcome-side" id="orbisWelcomeSide">
+                <div class="orbis-spheres" id="orbisSpheres" aria-hidden="true">
+                    <span class="orbis-sphere s1" data-depth="24"></span>
+                    <span class="orbis-sphere s2" data-depth="-18"></span>
+                    <span class="orbis-sphere s3" data-depth="32"></span>
+                    <span class="orbis-sphere s4" data-depth="-26"></span>
+                    <span class="orbis-sphere s5" data-depth="16"></span>
+                </div>
+
+                <!-- Uneven liquid wave edge that flows across the card during Sign In <-> Sign Up -->
+                <svg class="orbis-liquid-wave" viewBox="0 0 180 600" preserveAspectRatio="none" aria-hidden="true">
+                    <path class="orbis-wave-path" d="M0,0 L72,0 C118,95 36,195 88,300 C136,405 44,505 82,600 L0,600 Z"></path>
+                </svg>
+
+                <div class="orbis-welcome-inner">
+                    <a class="orbis-brand" href="/" aria-label="Ayron home">
+                        <span class="orbis-brand-mark">A</span>
+                        <span>AYRON</span>
+                    </a>
+
+                    <div class="orbis-welcome-copy" id="orbisWelcomeSignIn">
+                        <span class="orbis-eyebrow">ORBIS STUDIO · '26</span>
+                        <h2 id="authHeading">Welcome back.</h2>
+                        <p>Sign in with your work email, passkey, or Google to access your AI workspace, timetable, and Gmail studio.</p>
+                        <button class="orbis-ghost-btn" id="toSignUpBtn" type="button">Create account</button>
                     </div>
-                    <div id="emailOtpEntry" hidden>
-                        <label class="auth-label" for="emailOtpCode">6-digit code</label>
-                        <input id="emailOtpCode" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000">
-                        <p class="auth-hint" id="emailOtpSentNotice">Enter the code sent to your email.</p>
-                        <button class="auth-primary-button" id="verifyEmailOtpBtn" type="submit">Verify &amp; sign in <span>→</span></button>
-                        <div class="otp-secondary-actions">
-                            <button id="changeEmailBtn" type="button">Change email</button>
-                            <button id="resendEmailOtpBtn" type="button">Resend code</button>
-                        </div>
+
+                    <div class="orbis-welcome-copy" id="orbisWelcomeSignUp" hidden>
+                        <span class="orbis-eyebrow">JOIN AYRON</span>
+                        <h2>Start fresh.</h2>
+                        <p>Create your workspace account in seconds and sync your schedule, voice assistant, and automations.</p>
+                        <button class="orbis-ghost-btn" id="toSignInBtn" type="button">Sign in</button>
+                    </div>
+
+                    <p class="orbis-copyright">© Rupayan Chattaraj</p>
+                </div>
+            </div>
+
+            <!-- White Form Panel -->
+            <div class="orbis-form-side" id="orbisFormSide">
+                <!-- SIGN IN VIEW -->
+                <form class="orbis-form" id="orbisSignInForm" novalidate>
+                    <div class="orbis-form-header">
+                        <h1>Sign in</h1>
+                        <p>Use your work email and password to continue.</p>
+                    </div>
+
+                    <div class="orbis-field" data-field="loginEmail">
+                        <input id="loginEmail" name="email" type="email" autocomplete="email" placeholder=" " required>
+                        <label for="loginEmail">Work email</label>
+                        <span class="orbis-field-error" id="loginEmailError" role="alert"></span>
+                    </div>
+
+                    <div class="orbis-field orbis-password-field" data-field="loginPassword">
+                        <input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder=" " required>
+                        <label for="loginPassword">Password</label>
+                        <button class="orbis-show-btn" type="button" data-toggle-password="loginPassword" aria-label="Show password">Show</button>
+                        <span class="orbis-field-error" id="loginPasswordError" role="alert"></span>
+                    </div>
+
+                    <div class="orbis-form-row">
+                        <label class="orbis-remember">
+                            <input type="checkbox" id="rememberMeCheck" checked>
+                            <span>Remember me</span>
+                        </label>
+                        <button class="orbis-link-btn" id="forgotPasswordBtn" type="button">Forgot password?</button>
+                    </div>
+
+                    <button class="orbis-submit-btn" id="signInSubmitBtn" type="submit">
+                        <span class="orbis-btn-spinner" aria-hidden="true"></span>
+                        <span class="orbis-btn-label">Sign in</span>
+                    </button>
+
+                    <div class="orbis-divider"><span>or continue with</span></div>
+
+                    <div class="orbis-alt-actions">
+                        <button class="orbis-alt-btn" id="passkeySignInBtn" type="button">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M3 19c0-3.2 2.7-5 6-5 1.3 0 2.5.3 3.5.9"></path><path d="M16 14v7m0-4h3m-3 2.5h2.2"></path><circle cx="16" cy="11.5" r="2.2"></circle></svg>
+                            <span>Passkey</span>
+                        </button>
+                        <button class="orbis-alt-btn" id="googleSignInBtn" type="button" disabled>
+                            <svg viewBox="0 0 48 48" aria-hidden="true">
+                                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/>
+                                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.75 7.18l7.73 6C44.43 37.93 46.98 31.77 46.98 24.55Z"/>
+                                <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1-.75-4.59c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.55 2.56 10.78l7.97-6.19Z"/>
+                                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.44-4.89 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/>
+                            </svg>
+                            <span>Google</span>
+                        </button>
                     </div>
                 </form>
 
+                <!-- SIGN UP VIEW -->
+                <form class="orbis-form" id="orbisSignUpForm" hidden novalidate>
+                    <div class="orbis-form-header">
+                        <h1>Create account</h1>
+                        <p>Enter your name, work email, and a password.</p>
+                    </div>
+
+                    <div class="orbis-field" data-field="signupName">
+                        <input id="signupName" name="name" type="text" autocomplete="name" placeholder=" " required>
+                        <label for="signupName">Full name</label>
+                        <span class="orbis-field-error" id="signupNameError" role="alert"></span>
+                    </div>
+
+                    <div class="orbis-field" data-field="signupEmail">
+                        <input id="signupEmail" name="email" type="email" autocomplete="email" placeholder=" " required>
+                        <label for="signupEmail">Work email</label>
+                        <span class="orbis-field-error" id="signupEmailError" role="alert"></span>
+                    </div>
+
+                    <div class="orbis-field orbis-password-field" data-field="signupPassword">
+                        <input id="signupPassword" name="password" type="password" autocomplete="new-password" placeholder=" " required>
+                        <label for="signupPassword">Password</label>
+                        <button class="orbis-show-btn" type="button" data-toggle-password="signupPassword" aria-label="Show password">Show</button>
+                        <span class="orbis-field-error" id="signupPasswordError" role="alert"></span>
+                    </div>
+
+                    <button class="orbis-submit-btn" id="signUpSubmitBtn" type="submit">
+                        <span class="orbis-btn-spinner" aria-hidden="true"></span>
+                        <span class="orbis-btn-label">Create account</span>
+                    </button>
+
+                    <div class="orbis-divider"><span>or sign up with</span></div>
+
+                    <button class="orbis-alt-btn orbis-alt-full" id="googleSignUpBtn" type="button">
+                        <svg viewBox="0 0 48 48" aria-hidden="true">
+                            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/>
+                            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.75 7.18l7.73 6C44.43 37.93 46.98 31.77 46.98 24.55Z"/>
+                            <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1-.75-4.59c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.55 2.56 10.78l7.97-6.19Z"/>
+                            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.44-4.89 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/>
+                        </svg>
+                        <span>Continue with Google</span>
+                    </button>
+                </form>
+
+                <!-- FORGOT PASSWORD VIEW -->
+                <form class="orbis-form" id="orbisResetForm" hidden novalidate>
+                    <div class="orbis-form-header">
+                        <h1>Reset password</h1>
+                        <p>Enter your work email and we will send a password reset link.</p>
+                    </div>
+
+                    <div class="orbis-field" data-field="resetEmail">
+                        <input id="resetEmail" name="email" type="email" autocomplete="email" placeholder=" " required>
+                        <label for="resetEmail">Work email</label>
+                        <span class="orbis-field-error" id="resetEmailError" role="alert"></span>
+                    </div>
+
+                    <button class="orbis-submit-btn" id="resetSubmitBtn" type="submit">
+                        <span class="orbis-btn-spinner" aria-hidden="true"></span>
+                        <span class="orbis-btn-label">Send reset link</span>
+                    </button>
+
+                    <button class="orbis-link-btn orbis-back-link" id="backToSignInBtn" type="button">← Back to sign in</button>
+                </form>
+
+                <!-- WELCOME BACK VIEW (shown after signing in) -->
+                <div class="orbis-welcome-back" id="orbisWelcomeBackView" hidden>
+                    <div class="orbis-wb-avatar" id="orbisWbAvatar">A</div>
+                    <h1>Welcome back, <span id="orbisWbName">User</span></h1>
+                    <p id="orbisWbEmail">Signed in</p>
+                    <div class="orbis-wb-actions">
+                        <button class="orbis-submit-btn" id="enterWorkspaceBtn" type="button">
+                            <span class="orbis-btn-label">Continue to Ayron →</span>
+                        </button>
+                        <button class="orbis-alt-btn orbis-alt-full" id="welcomeSignOutBtn" type="button">Sign out</button>
+                    </div>
+                </div>
+
                 <p class="auth-status" id="authStatus" role="status" aria-live="polite">Checking sign-in…</p>
-                <p class="auth-copyright">© Rupayan Chattaraj</p>
             </div>
         </div>
     </section>

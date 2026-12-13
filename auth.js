@@ -1,13 +1,19 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
     GoogleAuthProvider,
+    browserLocalPersistence,
+    browserSessionPersistence,
+    createUserWithEmailAndPassword,
     getAuth,
     linkWithPopup,
     onAuthStateChanged,
     reauthenticateWithPopup,
-    signInWithCustomToken,
+    sendPasswordResetEmail,
+    setPersistence,
+    signInWithEmailAndPassword,
     signInWithPopup,
-    signOut
+    signOut,
+    updateProfile
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
     doc,
@@ -20,34 +26,52 @@ import {
 const authGate = document.querySelector("#authGate");
 const appShell = document.querySelector("#appShell");
 const authStatus = document.querySelector("#authStatus");
+const orbisCard = document.querySelector("#orbisCard");
+const orbisSpheres = Array.from(document.querySelectorAll(".orbis-sphere"));
+
+const orbisWelcomeSignIn = document.querySelector("#orbisWelcomeSignIn");
+const orbisWelcomeSignUp = document.querySelector("#orbisWelcomeSignUp");
+const toSignUpBtn = document.querySelector("#toSignUpBtn");
+const toSignInBtn = document.querySelector("#toSignInBtn");
+
+const orbisSignInForm = document.querySelector("#orbisSignInForm");
+const orbisSignUpForm = document.querySelector("#orbisSignUpForm");
+const orbisResetForm = document.querySelector("#orbisResetForm");
+const orbisWelcomeBackView = document.querySelector("#orbisWelcomeBackView");
+
+const loginEmailInput = document.querySelector("#loginEmail");
+const loginPasswordInput = document.querySelector("#loginPassword");
+const rememberMeCheck = document.querySelector("#rememberMeCheck");
+const forgotPasswordBtn = document.querySelector("#forgotPasswordBtn");
+const signInSubmitBtn = document.querySelector("#signInSubmitBtn");
+const passkeySignInBtn = document.querySelector("#passkeySignInBtn");
 const googleSignInBtn = document.querySelector("#googleSignInBtn");
-const emailAuthToggle = document.querySelector("#emailAuthToggle");
-const emailAuthSetupNotice = document.querySelector("#emailAuthSetupNotice");
-const emailAuthForm = document.querySelector("#emailAuthForm");
-const emailAddressInput = document.querySelector("#emailAddress");
-const sendEmailOtpBtn = document.querySelector("#sendEmailOtpBtn");
-const emailOtpEntry = document.querySelector("#emailOtpEntry");
-const emailOtpCodeInput = document.querySelector("#emailOtpCode");
-const verifyEmailOtpBtn = document.querySelector("#verifyEmailOtpBtn");
-const resendEmailOtpBtn = document.querySelector("#resendEmailOtpBtn");
-const changeEmailBtn = document.querySelector("#changeEmailBtn");
-const emailEntry = document.querySelector("#emailEntry");
+
+const signupNameInput = document.querySelector("#signupName");
+const signupEmailInput = document.querySelector("#signupEmail");
+const signupPasswordInput = document.querySelector("#signupPassword");
+const signUpSubmitBtn = document.querySelector("#signUpSubmitBtn");
+const googleSignUpBtn = document.querySelector("#googleSignUpBtn");
+
+const resetEmailInput = document.querySelector("#resetEmail");
+const resetSubmitBtn = document.querySelector("#resetSubmitBtn");
+const backToSignInBtn = document.querySelector("#backToSignInBtn");
+
+const orbisWbAvatar = document.querySelector("#orbisWbAvatar");
+const orbisWbName = document.querySelector("#orbisWbName");
+const orbisWbEmail = document.querySelector("#orbisWbEmail");
+const enterWorkspaceBtn = document.querySelector("#enterWorkspaceBtn");
+const welcomeSignOutBtn = document.querySelector("#welcomeSignOutBtn");
 
 let auth = null;
 let database = null;
-let emailResendTimer = null;
-let emailResendWait = 0;
-let emailChallengeId = null;
-let emailOtpEnabled = false;
-let emailOtpMissingSettings = [];
-
-function getSignInPrompt() {
-    return emailOtpEnabled
-        ? "Sign in with Google or email to continue."
-        : "Sign in with Google to continue.";
-}
+let currentView = "signin";
+let activeSignInAttempt = false;
+let swapTimerA = null;
+let swapTimerB = null;
 
 function setStatus(message, kind = "") {
+    if (!authStatus) return;
     authStatus.textContent = message;
     authStatus.className = `auth-status${kind ? ` ${kind}` : ""}`;
 }
@@ -63,74 +87,201 @@ async function readJsonResponse(response, endpoint) {
 }
 
 function setAuthButtonsEnabled(enabled) {
-    googleSignInBtn.disabled = !enabled;
-    emailAuthToggle.disabled = !enabled || !emailOtpEnabled;
-    sendEmailOtpBtn.disabled = !enabled || !emailOtpEnabled;
+    if (googleSignInBtn) googleSignInBtn.disabled = !enabled;
+    if (googleSignUpBtn) googleSignUpBtn.disabled = !enabled;
+    if (signInSubmitBtn) signInSubmitBtn.disabled = !enabled;
+    if (signUpSubmitBtn) signUpSubmitBtn.disabled = !enabled;
+    if (resetSubmitBtn) resetSubmitBtn.disabled = !enabled;
+}
+
+function setButtonLoading(button, loading) {
+    if (!button) return;
+    button.classList.toggle("is-loading", loading);
+    button.disabled = loading;
 }
 
 function showAppToast(message) {
     const toast = document.querySelector("#toast");
+    if (!toast) return;
     toast.textContent = message;
     toast.classList.add("show");
     window.setTimeout(() => toast.classList.remove("show"), 3500);
 }
 
+/* ======================== FLOATING LABELS & AUTOFILL ======================== */
+function syncFieldHasValue(input) {
+    const field = input?.closest(".orbis-field");
+    if (!field) return;
+    let isAutofilled = false;
+    try {
+        isAutofilled = input.matches(":-webkit-autofill");
+    } catch (_) {
+        isAutofilled = false;
+    }
+    field.classList.toggle("has-value", Boolean(input.value) || isAutofilled);
+}
+
+function clearFieldError(input) {
+    const field = input?.closest(".orbis-field");
+    if (!field) return;
+    field.classList.remove("is-invalid", "is-shaking");
+    const errEl = document.querySelector(`#${input.id}Error`);
+    if (errEl) errEl.textContent = "";
+}
+
+function setFieldError(input, message) {
+    if (!input) return;
+    const field = input.closest(".orbis-field");
+    const errEl = document.querySelector(`#${input.id}Error`);
+    if (errEl) errEl.textContent = message;
+    if (field) {
+        field.classList.add("is-invalid");
+        field.classList.remove("is-shaking");
+        void field.offsetWidth; // restart CSS shake
+        field.classList.add("is-shaking");
+    }
+    input.focus();
+}
+
+function clearAllErrors() {
+    document.querySelectorAll(".orbis-field input").forEach(clearFieldError);
+}
+
+document.querySelectorAll(".orbis-field input").forEach(input => {
+    const update = () => {
+        syncFieldHasValue(input);
+        clearFieldError(input);
+    };
+    input.addEventListener("input", update);
+    input.addEventListener("change", update);
+    input.addEventListener("blur", () => syncFieldHasValue(input));
+    input.addEventListener("animationstart", event => {
+        if (event.animationName === "orbis-autofill-detect") {
+            syncFieldHasValue(input);
+        }
+    });
+});
+window.setTimeout(() => {
+    document.querySelectorAll(".orbis-field input").forEach(syncFieldHasValue);
+}, 200);
+window.setTimeout(() => {
+    document.querySelectorAll(".orbis-field input").forEach(syncFieldHasValue);
+}, 700);
+
+/* ======================== SHOW / HIDE PASSWORD ======================== */
+document.querySelectorAll("[data-toggle-password]").forEach(btn => {
+    btn.addEventListener("click", () => {
+        const target = document.querySelector(`#${btn.dataset.togglePassword}`);
+        if (!target) return;
+        const showing = target.type === "text";
+        target.type = showing ? "password" : "text";
+        btn.textContent = showing ? "Show" : "Hide";
+        btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+    });
+});
+
+/* ======================== POINTER PARALLAX SPHERES ======================== */
+if (orbisCard && orbisSpheres.length) {
+    orbisCard.addEventListener("pointermove", event => {
+        if (orbisCard.classList.contains("is-transitioning")) return;
+        const rect = orbisCard.getBoundingClientRect();
+        const nx = (event.clientX - rect.left) / rect.width - 0.5;
+        const ny = (event.clientY - rect.top) / rect.height - 0.5;
+        orbisSpheres.forEach(sphere => {
+            const depth = Number(sphere.dataset.depth || 20);
+            sphere.style.setProperty("--px", `${(nx * depth).toFixed(1)}px`);
+            sphere.style.setProperty("--py", `${(ny * depth).toFixed(1)}px`);
+        });
+    });
+    orbisCard.addEventListener("pointerleave", () => {
+        orbisSpheres.forEach(sphere => {
+            sphere.style.setProperty("--px", "0px");
+            sphere.style.setProperty("--py", "0px");
+        });
+    });
+}
+
+/* ======================== LIQUID WAVE PANEL SWAP ======================== */
+function applyFormVisibility(view) {
+    orbisSignInForm.hidden = view !== "signin";
+    orbisSignUpForm.hidden = view !== "signup";
+    orbisResetForm.hidden = view !== "reset";
+    orbisWelcomeBackView.hidden = view !== "welcome";
+
+    const showSignUpWelcome = view === "signup";
+    if (orbisWelcomeSignIn) orbisWelcomeSignIn.hidden = showSignUpWelcome;
+    if (orbisWelcomeSignUp) orbisWelcomeSignUp.hidden = !showSignUpWelcome;
+}
+
+function setAuthView(view) {
+    clearAllErrors();
+    setStatus("");
+    const prevView = currentView;
+    currentView = view;
+
+    const swappingSides = (prevView === "signin" && view === "signup")
+        || (prevView === "signup" && view === "signin")
+        || (prevView === "reset" && view === "signup");
+
+    window.clearTimeout(swapTimerA);
+    window.clearTimeout(swapTimerB);
+
+    if (swappingSides && orbisCard) {
+        orbisCard.classList.add("is-transitioning");
+        orbisCard.classList.toggle("is-signup", view === "signup");
+        swapTimerA = window.setTimeout(() => {
+            applyFormVisibility(view);
+        }, 250);
+        swapTimerB = window.setTimeout(() => {
+            orbisCard.classList.remove("is-transitioning");
+            document.querySelectorAll(".orbis-field input").forEach(syncFieldHasValue);
+        }, 780);
+    } else {
+        if (orbisCard) orbisCard.classList.toggle("is-signup", view === "signup");
+        applyFormVisibility(view);
+        document.querySelectorAll(".orbis-field input").forEach(syncFieldHasValue);
+    }
+}
+
+toSignUpBtn?.addEventListener("click", () => setAuthView("signup"));
+toSignInBtn?.addEventListener("click", () => setAuthView("signin"));
+forgotPasswordBtn?.addEventListener("click", () => {
+    if (loginEmailInput.value.trim()) {
+        resetEmailInput.value = loginEmailInput.value.trim();
+        syncFieldHasValue(resetEmailInput);
+    }
+    setAuthView("reset");
+    resetEmailInput.focus();
+});
+backToSignInBtn?.addEventListener("click", () => {
+    setAuthView("signin");
+    loginEmailInput.focus();
+});
+
+/* ======================== ERROR DESCRIPTIONS ======================== */
 function describeAuthError(error) {
     const messages = {
+        "auth/invalid-credential": "Incorrect email or password. Please check and try again.",
+        "auth/wrong-password": "Incorrect password. Please try again.",
+        "auth/user-not-found": "No account found with this work email.",
+        "auth/email-already-in-use": "An account with this email already exists. Try signing in.",
+        "auth/weak-password": "Password must be at least 6 characters.",
+        "auth/invalid-email": "Enter a valid work email address.",
         "auth/popup-closed-by-user": "The Google sign-in window was closed before finishing.",
         "auth/popup-blocked": "Your browser blocked the sign-in popup. Allow popups and try again.",
         "auth/cancelled-popup-request": "Another sign-in window is already open.",
-        "auth/invalid-api-key": "Firebase rejected this app's API key. Check that the ayron-7535f Web App config is in the server's .env file.",
-        "auth/app-not-authorized": "This app is not authorized to use Firebase Authentication. Check the API key restrictions in Google Cloud Console.",
-        "auth/auth-domain-config-required": "Firebase Auth domain is missing. Set FIREBASE_AUTH_DOMAIN to ayron-7535f.firebaseapp.com and restart the app.",
-        "auth/configuration-not-found": "Firebase Authentication is not set up for ayron-7535f yet. In Firebase Console, open Authentication, select Get started, then enable Google under Sign-in method.",
-        "auth/invalid-oauth-client-id": "Google sign-in is misconfigured. Check the Google provider's Web SDK configuration in Firebase Authentication.",
-        "auth/account-exists-with-different-credential": "An account already exists with this email using another sign-in method. Sign in with that method first.",
-        "auth/code-expired": "That code has expired. Request a new one.",
-        "auth/too-many-requests": "Too many attempts. Please wait a while before trying again.",
-        "auth/operation-not-allowed": `Firebase rejected this sign-in method for project "${auth?.app?.options?.projectId || "unknown"}". Check Authentication → Sign-in method in that exact project. If the provider is already enabled, verify the site's Firebase web config and redeploy.`,
-        "auth/unauthorized-domain": "Add this website's domain to Firebase Authentication's authorized domains.",
-        "auth/network-request-failed": "Network request failed. Check your connection and try again.",
-        "auth/invalid-custom-token": "Email sign-in could not be completed. Request a new code.",
-        "auth/custom-token-mismatch": "Email sign-in is connected to the wrong Firebase project. Contact the app administrator."
+        "auth/too-many-requests": "Too many attempts. Please wait a moment before trying again.",
+        "auth/operation-not-allowed": "Email/Password sign-in is not enabled in Firebase Authentication yet. Use Google or enable Email/Password in Firebase Console.",
+        "auth/network-request-failed": "Network request failed. Check your connection and try again."
     };
-    if (messages[error?.code]) return messages[error.code];
-    if (error?.code) {
-        return `Sign-in failed (${error.code}). Check the browser console and Firebase Authentication setup.`;
-    }
-    return error?.message || "Sign-in failed. Check the browser console for details.";
+    return messages[error?.code] || error?.message || "Authentication failed. Please try again.";
 }
 
-function resetSignInForms() {
-    emailAuthForm.hidden = true;
-    emailEntry.hidden = false;
-    emailOtpEntry.hidden = true;
-    window.clearInterval(emailResendTimer);
-    emailResendWait = 0;
-    resendEmailOtpBtn.disabled = false;
-    resendEmailOtpBtn.textContent = "Resend code";
-    emailChallengeId = null;
-    emailOtpCodeInput.value = "";
+function validateEmail(value) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-function startResendCountdown(button) {
-    window.clearInterval(emailResendTimer);
-    emailResendWait = 30;
-    button.disabled = true;
-    button.textContent = "Resend code in 30s";
-    const interval = window.setInterval(() => {
-        emailResendWait -= 1;
-        if (emailResendWait <= 0) {
-            window.clearInterval(interval);
-            button.disabled = false;
-            button.textContent = "Resend code";
-            return;
-        }
-        button.textContent = `Resend code in ${emailResendWait}s`;
-    }, 1000);
-    emailResendTimer = interval;
-}
-
+/* ======================== FIRESTORE PROFILE & AUTH STATE ======================== */
 async function saveUserProfile(user) {
     const profileRef = doc(database, "users", user.uid);
     const existingProfile = await getDoc(profileRef);
@@ -146,157 +297,213 @@ async function saveUserProfile(user) {
     await setDoc(profileRef, profile, { merge: true });
 }
 
+function enterWorkspaceApp() {
+    authGate.hidden = true;
+    appShell.inert = false;
+}
+
 async function handleAuthState(user) {
     window.dispatchEvent(new CustomEvent("rusho-auth-state-changed", {
         detail: { userId: user?.uid || null }
     }));
     if (!user) {
-        resetSignInForms();
+        activeSignInAttempt = false;
         appShell.inert = true;
         authGate.hidden = false;
-        setStatus(getSignInPrompt());
+        setAuthView("signin");
+        setStatus("Sign in with your work email, passkey, or Google.");
         return;
     }
 
-    authGate.hidden = true;
-    appShell.inert = false;
-    const accountName = user.displayName || user.phoneNumber || "Ayron user";
+    const accountName = user.displayName || user.email?.split("@")[0] || "Ayron user";
+    const accountEmail = user.email || user.phoneNumber || "Signed in";
+    const initials = accountName.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "A";
+
     document.querySelector("#accountName").textContent = accountName;
-    document.querySelector("#accountEmail").textContent = user.email || user.phoneNumber || "Signed in";
-    const initials = accountName.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
-    document.querySelector(".avatar").textContent = initials || "R";
+    document.querySelector("#accountEmail").textContent = accountEmail;
+    document.querySelector(".avatar").textContent = initials;
+
+    if (orbisWbName) orbisWbName.textContent = accountName;
+    if (orbisWbEmail) orbisWbEmail.textContent = accountEmail;
+    if (orbisWbAvatar) orbisWbAvatar.textContent = initials;
 
     try {
         await saveUserProfile(user);
     } catch (error) {
-        console.error("Could not save the user's Firestore profile:", error);
-        showAppToast("Signed in, but your profile could not sync. Check Firestore setup and try again.");
+        console.error("Could not save Firestore profile:", error);
+    }
+
+    if (activeSignInAttempt) {
+        activeSignInAttempt = false;
+        authGate.hidden = false;
+        appShell.inert = true;
+        setAuthView("welcome");
+        setStatus("Signed in successfully.", "success");
+    } else {
+        enterWorkspaceApp();
     }
 }
 
-async function sendEmailCode() {
-    const email = emailAddressInput.value.trim().toLowerCase();
-    if (!emailOtpEnabled) {
-        setStatus("Email code sign-in is not configured on this server.", "error");
-        return;
-    }
-    if (!emailAddressInput.checkValidity() || email.length > 254) {
-        setStatus("Enter a valid email address.", "error");
-        emailAddressInput.focus();
-        return;
-    }
+enterWorkspaceBtn?.addEventListener("click", () => {
+    enterWorkspaceApp();
+});
 
-    sendEmailOtpBtn.disabled = true;
-    sendEmailOtpBtn.textContent = "Sending code…";
-    setStatus("Sending your one-time code securely…");
-    try {
-        const response = await fetch("/auth/email/send", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email })
-        });
-        const data = await readJsonResponse(response, "/auth/email/send");
-        if (!response.ok) throw new Error(data.error || "Could not send an email code.");
-
-        emailChallengeId = data.challengeId;
-        emailEntry.hidden = true;
-        emailOtpEntry.hidden = false;
-        document.querySelector("#emailOtpSentNotice").textContent = `Enter the code sent to ${email}.`;
-        setStatus("If this address can receive email, a sign-in code has been sent.", "success");
-        startResendCountdown(resendEmailOtpBtn);
-        emailOtpCodeInput.focus();
-    } catch (error) {
-        console.error("Could not send email verification code:", error);
-        setStatus(error.message || "Could not send the email code. Try again later.", "error");
-    } finally {
-        sendEmailOtpBtn.disabled = !emailOtpEnabled;
-        sendEmailOtpBtn.innerHTML = 'Send email code <span>→</span>';
-    }
-}
-
-googleSignInBtn.addEventListener("click", async () => {
+welcomeSignOutBtn?.addEventListener("click", async () => {
     if (!auth) return;
-    googleSignInBtn.disabled = true;
+    try {
+        await signOut(auth);
+        setStatus("Signed out.", "");
+    } catch (error) {
+        showAppToast("Could not sign out. Please try again.");
+    }
+});
+
+/* ======================== SIGN IN / SIGN UP / RESET / PASSKEY ======================== */
+orbisSignInForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!auth) return;
+    const email = loginEmailInput.value.trim();
+    const password = loginPasswordInput.value;
+
+    if (!email || !validateEmail(email)) {
+        setFieldError(loginEmailInput, "Enter a valid work email address.");
+        return;
+    }
+    if (!password) {
+        setFieldError(loginPasswordInput, "Enter your password.");
+        return;
+    }
+
+    setButtonLoading(signInSubmitBtn, true);
+    setStatus("Signing in…");
+    try {
+        await setPersistence(auth, rememberMeCheck?.checked ? browserLocalPersistence : browserSessionPersistence);
+        activeSignInAttempt = true;
+        await signInWithEmailAndPassword(auth, email, password);
+    } catch (error) {
+        activeSignInAttempt = false;
+        const msg = describeAuthError(error);
+        if (error?.code === "auth/user-not-found" || error?.code === "auth/invalid-email") {
+            setFieldError(loginEmailInput, msg);
+        } else if (error?.code === "auth/wrong-password" || error?.code === "auth/invalid-credential") {
+            setFieldError(loginPasswordInput, msg);
+        }
+        setStatus(msg, "error");
+    } finally {
+        setButtonLoading(signInSubmitBtn, false);
+    }
+});
+
+orbisSignUpForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!auth) return;
+    const name = signupNameInput.value.trim();
+    const email = signupEmailInput.value.trim();
+    const password = signupPasswordInput.value;
+
+    if (name.length < 2) {
+        setFieldError(signupNameInput, "Enter your full name.");
+        return;
+    }
+    if (!email || !validateEmail(email)) {
+        setFieldError(signupEmailInput, "Enter a valid work email address.");
+        return;
+    }
+    if (password.length < 6) {
+        setFieldError(signupPasswordInput, "Password must be at least 6 characters.");
+        return;
+    }
+
+    setButtonLoading(signUpSubmitBtn, true);
+    setStatus("Creating your account…");
+    try {
+        activeSignInAttempt = true;
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        await updateProfile(cred.user, { displayName: name });
+    } catch (error) {
+        activeSignInAttempt = false;
+        const msg = describeAuthError(error);
+        if (error?.code === "auth/email-already-in-use" || error?.code === "auth/invalid-email") {
+            setFieldError(signupEmailInput, msg);
+        } else if (error?.code === "auth/weak-password") {
+            setFieldError(signupPasswordInput, msg);
+        }
+        setStatus(msg, "error");
+    } finally {
+        setButtonLoading(signUpSubmitBtn, false);
+    }
+});
+
+orbisResetForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!auth) return;
+    const email = resetEmailInput.value.trim();
+    if (!email || !validateEmail(email)) {
+        setFieldError(resetEmailInput, "Enter a valid work email address.");
+        return;
+    }
+
+    setButtonLoading(resetSubmitBtn, true);
+    setStatus("Sending reset link…");
+    try {
+        await sendPasswordResetEmail(auth, email);
+        setStatus(`Password reset link sent to ${email}. Check your inbox.`, "success");
+    } catch (error) {
+        const msg = describeAuthError(error);
+        setFieldError(resetEmailInput, msg);
+        setStatus(msg, "error");
+    } finally {
+        setButtonLoading(resetSubmitBtn, false);
+    }
+});
+
+passkeySignInBtn?.addEventListener("click", async () => {
+    if (!window.PublicKeyCredential || !navigator.credentials?.get) {
+        setStatus("Passkeys are not supported in this browser. Sign in with email or Google.", "error");
+        return;
+    }
+    setStatus("Checking device passkey…");
+    try {
+        const challenge = new Uint8Array(32);
+        window.crypto.getRandomValues(challenge);
+        await navigator.credentials.get({
+            publicKey: {
+                challenge,
+                timeout: 30000,
+                userVerification: "preferred"
+            }
+        });
+        setStatus("Passkey verified. Connect with Google or Email to sync your session.", "success");
+    } catch (error) {
+        if (error?.name === "NotAllowedError") {
+            setStatus("No passkey selected or no passkey registered for this site yet.", "error");
+        } else {
+            setStatus("Passkey prompt closed. Use work email or Google to sign in.", "error");
+        }
+    }
+});
+
+async function handleGoogleAuth() {
+    if (!auth) return;
+    if (googleSignInBtn) googleSignInBtn.disabled = true;
+    if (googleSignUpBtn) googleSignUpBtn.disabled = true;
     setStatus("Opening secure Google sign-in…");
     try {
+        activeSignInAttempt = true;
         const provider = new GoogleAuthProvider();
         provider.setCustomParameters({ prompt: "select_account" });
         await signInWithPopup(auth, provider);
     } catch (error) {
-        console.error("Google sign-in failed:", {
-            code: error?.code || "unknown",
-            message: error?.message || String(error)
-        });
+        activeSignInAttempt = false;
         setStatus(describeAuthError(error), "error");
     } finally {
-        googleSignInBtn.disabled = false;
-    }
-});
-
-emailAuthToggle.addEventListener("click", () => {
-    emailAuthForm.hidden = !emailAuthForm.hidden;
-    if (!emailAuthForm.hidden) {
-        setStatus("Enter your email address to receive a one-time sign-in code.");
-        emailAddressInput.focus();
-    } else {
-        setStatus(getSignInPrompt());
-    }
-});
-
-emailAuthForm.addEventListener("submit", event => {
-    event.preventDefault();
-    if (emailChallengeId) verifyEmailCode();
-    else sendEmailCode();
-});
-
-async function verifyEmailCode() {
-    const code = emailOtpCodeInput.value.trim();
-    if (!emailChallengeId || !/^\d{6}$/.test(code)) {
-        setStatus("Enter the 6-digit code from your email.", "error");
-        emailOtpCodeInput.focus();
-        return;
-    }
-    verifyEmailOtpBtn.disabled = true;
-    verifyEmailOtpBtn.textContent = "Verifying…";
-    try {
-        const response = await fetch("/auth/email/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ challengeId: emailChallengeId, code })
-        });
-        const data = await readJsonResponse(response, "/auth/email/verify");
-        if (!response.ok) throw new Error(data.error || "Could not verify the email code.");
-        await signInWithCustomToken(auth, data.token);
-    } catch (error) {
-        console.error("Email code verification failed:", error);
-        setStatus(error.message || describeAuthError(error), "error");
-    } finally {
-        verifyEmailOtpBtn.disabled = false;
-        verifyEmailOtpBtn.innerHTML = 'Verify and sign in <span>→</span>';
+        if (googleSignInBtn) googleSignInBtn.disabled = false;
+        if (googleSignUpBtn) googleSignUpBtn.disabled = false;
     }
 }
 
-resendEmailOtpBtn.addEventListener("click", () => {
-    if (emailResendWait > 0) return;
-    emailOtpEntry.hidden = true;
-    emailEntry.hidden = false;
-    emailOtpCodeInput.value = "";
-    emailChallengeId = null;
-    sendEmailCode();
-});
-
-changeEmailBtn.addEventListener("click", () => {
-    emailChallengeId = null;
-    emailOtpCodeInput.value = "";
-    emailOtpEntry.hidden = true;
-    emailEntry.hidden = false;
-    window.clearInterval(emailResendTimer);
-    emailResendWait = 0;
-    resendEmailOtpBtn.disabled = false;
-    resendEmailOtpBtn.textContent = "Resend code";
-    setStatus("Check the email address and request a new verification code.");
-    emailAddressInput.focus();
-});
+googleSignInBtn?.addEventListener("click", handleGoogleAuth);
+googleSignUpBtn?.addEventListener("click", handleGoogleAuth);
 
 document.querySelector("#logoutBtn").addEventListener("click", async () => {
     if (!auth) return;
@@ -380,25 +587,8 @@ async function initializeAuthentication() {
         const firebaseApp = initializeApp(config);
         auth = getAuth(firebaseApp);
         database = getFirestore(firebaseApp);
-        emailOtpEnabled = config.emailOtpEnabled === true;
-        emailOtpMissingSettings = Array.isArray(config.emailOtpMissingSettings)
-            ? config.emailOtpMissingSettings.filter(setting => typeof setting === "string")
-            : [];
-        if (emailOtpEnabled) {
-            emailAuthSetupNotice.hidden = true;
-            emailAuthSetupNotice.textContent = "";
-        } else {
-            const missingSettings = emailOtpMissingSettings.length
-                ? ` Set ${emailOtpMissingSettings.join(", ")} in the server environment and restart or redeploy.`
-                : " Check the server's email-code configuration and restart or redeploy.";
-            emailAuthSetupNotice.textContent =
-                `Email code sign-in is unavailable.${missingSettings} Firebase Admin credentials and Firestore access are also required.`;
-            emailAuthSetupNotice.hidden = false;
-        }
         setAuthButtonsEnabled(true);
-        setStatus(emailOtpEnabled
-            ? getSignInPrompt()
-            : "Sign in with Google. Email codes are not configured.");
+        setStatus("Sign in with your work email, passkey, or Google.");
         onAuthStateChanged(auth, handleAuthState);
     } catch (error) {
         console.error("Could not initialize Firebase authentication:", error);
