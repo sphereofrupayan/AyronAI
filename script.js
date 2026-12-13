@@ -1634,11 +1634,12 @@ let mediaRecorderInstance = null;
 let mediaAudioChunks = [];
 let activeMicStream = null;
 let voiceFinalTranscript = "";
-let useServerAudioFallback = !SpeechRecognitionCtor;
+let useServerAudioFallback = Boolean(navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") || !SpeechRecognitionCtor;
 let voiceAudioCtx = null;
 let orbAnalyser = null;
 let orbMicSource = null;
 let orbVolumeRaf = 0;
+let speechPauseTimer = 0;
 
 function ensureVoiceAudioCtx() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -1747,7 +1748,7 @@ function stopOrbVolumeMeter() {
     if (voiceOrbHud) voiceOrbHud.style.setProperty("--orb-scale", "1");
 }
 
-function startOrbVolumeMeter(stream) {
+function startOrbVolumeMeter(stream, { onSilence } = {}) {
     stopOrbVolumeMeter();
     const ctx = ensureVoiceAudioCtx();
     if (!ctx || !stream || !voiceOrbHud) return;
@@ -1757,6 +1758,12 @@ function startOrbVolumeMeter(stream) {
         orbMicSource = ctx.createMediaStreamSource(stream);
         orbMicSource.connect(orbAnalyser);
         const samples = new Uint8Array(orbAnalyser.fftSize);
+        const startedAt = performance.now();
+        let lastSpeechAt = startedAt;
+        let speechFrames = 0;
+        let hasHeardSpeech = false;
+        let autoStopped = false;
+
         const tick = () => {
             if (!orbAnalyser || !isVoiceListening) {
                 stopOrbVolumeMeter();
@@ -1771,6 +1778,22 @@ function startOrbVolumeMeter(stream) {
             const rms = Math.sqrt(sum / samples.length);
             const scale = (1 + Math.min(0.28, rms * 2.1)).toFixed(3);
             voiceOrbHud.style.setProperty("--orb-scale", scale);
+
+            const now = performance.now();
+            if (rms > 0.018) {
+                speechFrames += 1;
+                if (speechFrames >= 4) hasHeardSpeech = true;
+                lastSpeechAt = now;
+            }
+            if (onSilence && !autoStopped && isMediaRecording) {
+                const elapsed = now - startedAt;
+                const silentFor = now - lastSpeechAt;
+                if ((hasHeardSpeech && elapsed > 900 && silentFor > 1350) || elapsed > 25000) {
+                    autoStopped = true;
+                    onSilence();
+                    return;
+                }
+            }
             orbVolumeRaf = requestAnimationFrame(tick);
         };
         orbVolumeRaf = requestAnimationFrame(tick);
@@ -1895,12 +1918,13 @@ async function startServerAudioRecording() {
                 fd.append("audio", blob, "voice.webm");
                 const resp = await authenticatedFetch("/api/transcribe-audio", { method: "POST", body: fd });
                 const data = await resp.json();
-                if (!resp.ok || !data.text) {
-                    throw new Error(data.error || "Could not transcribe voice.");
+                const transcript = String(data.text || "").trim();
+                if (!resp.ok || !transcript || /^[.,!?\s-]+$/.test(transcript)) {
+                    throw new Error(data.error || "Didn't catch clear words. Speak a bit closer and try again.");
                 }
-                textInput.value = data.text;
+                textInput.value = transcript;
                 resizeInput();
-                sendMessage(data.text, { fromVoice: true });
+                sendMessage(transcript, { fromVoice: true });
             } catch (err) {
                 playVoiceFx("error");
                 if (isVoiceModeOpen) setVoiceOrbPhase("idle");
@@ -1911,8 +1935,12 @@ async function startServerAudioRecording() {
         mediaRecorderInstance.start();
         isMediaRecording = true;
         playVoiceFx("start");
-        setVoiceUiActive(true, "🎙 Listening… Click mic or orb to send");
-        startOrbVolumeMeter(activeMicStream);
+        setVoiceUiActive(true, "🎙 Listening… Speak now (auto-sends when you pause)");
+        startOrbVolumeMeter(activeMicStream, {
+            onSilence: () => {
+                if (isMediaRecording) stopServerAudioRecording();
+            }
+        });
     } catch (err) {
         console.error("Microphone capture failed:", err);
         playVoiceFx("error");
@@ -1961,6 +1989,12 @@ if (SpeechRecognitionCtor) {
             if (isVoiceModeOpen && voiceOrbHint) {
                 voiceOrbHint.textContent = `“${preview.slice(-90)}”`;
             }
+            window.clearTimeout(speechPauseTimer);
+            speechPauseTimer = window.setTimeout(() => {
+                if (isVoiceListening && recognition) {
+                    try { recognition.stop(); } catch (_) {}
+                }
+            }, 1400);
         }
     };
 
